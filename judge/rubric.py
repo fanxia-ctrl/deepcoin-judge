@@ -245,7 +245,7 @@ def fingerprint() -> str:
         "|".join(str(getattr(t, f) or "") for f in
                  ("code", "desc", "applies_when", "right_looks_like", "type_options"))
         for th in THEMES for t in th.tips)
-    return hashlib.sha1(blob.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha1(blob.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
 
 
 # 人工标注的「主要问题」单选 → v2 判据。用来算一致率。

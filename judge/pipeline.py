@@ -15,7 +15,7 @@ import adapters
 import prompts
 from context import build_ctx, missing_materials
 from llm import LLMClient
-from rubric import (NEEDS_EVIDENCE, NEEDS_TRUTH, THEMES, TIP_BY_CODE,
+from rubric import (NEEDS_EVIDENCE, NEEDS_SIGNALS, NEEDS_TRUTH, THEMES, TIP_BY_CODE,
                     group_key, group_label, groups)
 from score import score
 from scorers import objective
@@ -191,7 +191,18 @@ def judge_turn(client: LLMClient, turn: dict, truth: dict, evidence_chars: int,
     calls = pt = ct = 0
     t0 = time.perf_counter()
 
+    # 证据「不知道」≠「零召回」。通话库来的轮次没接 trace 时，把空证据发给模型会让它
+    # 判成「零召回仍给确定答案」「未取证下结论」—— 那是我们没拿到材料，不是 agent 的错。
+    # 所以需要证据或工具记录的主题整个不发，记成缺材料。
+    no_evidence = turn.get("evidence_available") is False
     for grp in grps:
+        if no_evidence:
+            skipped = [th.key for th in grp
+                       if NEEDS_EVIDENCE in th.needs or NEEDS_SIGNALS in th.needs]
+            undecidable += [k for k in skipped if k not in undecidable]
+            grp = tuple(th for th in grp if th.key not in skipped)
+            if not grp:
+                continue
         need = {n for th in grp for n in th.needs}
         blocked = [th.key for th in grp
                    if (NEEDS_TRUTH in th.needs and "truth" in missing)

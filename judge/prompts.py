@@ -104,6 +104,13 @@ def build(themes, ctx: dict) -> tuple[str, str]:
 
     theme = _Merged(tuple({n for th in themes for n in th.needs}))
     u = []
+    hist = ctx.get("history") or []
+    if hist and NEEDS_QUERY in theme.needs:
+        # 只在有历史时出现，老数据的 prompt（和缓存）一个字都不变
+        u.append("<本通此前对话>\n（只用来看懂<原始问题>里的指代和省略；这些轮次不在评估范围内，"
+                 "不要因为其中的内容判命中）\n"
+                 + "\n".join(f"用户：{h.get('q', '')}\n客服：{h.get('a', '')}" for h in hist)
+                 + "\n</本通此前对话>")
     if NEEDS_QUERY in theme.needs:
         u.append(f"<原始问题>\n{ctx['query']}\n</原始问题>")
     if NEEDS_ANSWER in theme.needs:

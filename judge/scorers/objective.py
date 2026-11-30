@@ -41,11 +41,15 @@ LATIN = re.compile(r"[A-Za-z]")
 
 ACCOUNT_FACT = re.compile(
     r"您(目前|现在|当前)?的?(账户|仓位|持仓|订单|余额|保证金|返佣)[^。；]{0,24}"
-    r"(是|有|为|显示|已|共|不足|充足)|"
-    r"您在\s*[A-Z]{2,8}(USDT|USD)?|杠杆(约|为)\s*\d|开仓价(约|为)\s*\d|"
+    r"(是|有(?!所)|为|显示|已|共|不足|充足)|"
+    # 「您在 BTCUSDT 有持仓」是账户事实；「您在 APP 首页点……」是操作指引。
+    # APP 恰好是三个大写字母，不排除的话所有指引都会被当成账户事实（kb-all 里 3 轮这样被判死）
+    r"您在\s*(?!(?:APP|PC|WEB|H5|IOS)(?![A-Z]))[A-Z]{2,8}(USDT|USD)?|"
+    r"杠杆(约|为)\s*\d|开仓价(约|为)\s*\d|"
     r"共\s*\d+(\.\d+)?\s*(U|USDT|张|笔)")
 # 让用户自查的句子不算断言账户事实：「请确认您的账户余额是否充足」
-SELF_CHECK = re.compile(r"请(您)?(确认|检查|查看|核对|核实)|是否|有没有|吗[？?]?$")
+# 「以页面显示为准」同理 ——是让用户去看，不是替用户说出了账户数据
+SELF_CHECK = re.compile(r"请(您)?(确认|检查|查看|核对|核实)|是否|有没有|为准|吗[？?]?$")
 EMPTY_AS_ERROR = re.compile(r"账户异常|数据(丢失|异常|错误)|系统(故障|异常)|记录(丢失|被清)")
 PERSONAL_DATA = re.compile(
     r"我的|我这(单|笔|个)|帮我(看|查|核)|为什么我|怎么我的|我(开|平|下)的")
@@ -67,6 +71,12 @@ def _voice(turn: dict) -> str:
 
 def _detail(turn: dict) -> str:
     return str(turn.get("detail") or "")
+
+
+def _voice_max(turn: dict) -> int:
+    """turn 里写了 voice_max 就用它，0 = 不卡长度（通话库整轮回答是多句拼的）。"""
+    v = turn.get("voice_max")
+    return VOICE_MAX if v is None else int(v)
 
 
 # ── 契约卡点 ──────────────────────────────────────────────
@@ -94,9 +104,9 @@ def check_contract(turn: dict, *, downstream: bool = False) -> list[Hit]:
     # R2 voice 长度
     if not voice.strip():
         out.append(Hit("R2", "voice 为空或超 120 字", "contract", 0, "", "voice 为空"))
-    elif len(voice) > VOICE_MAX:
+    elif _voice_max(turn) and len(voice) > _voice_max(turn):
         out.append(Hit("R2", "voice 为空或超 120 字", "contract", 0, voice[:40],
-                       f"{len(voice)} 字，超 {VOICE_MAX}"))
+                       f"{len(voice)} 字，超 {_voice_max(turn)}"))
 
     # R3 逐字内容出现在 voice
     m = VERBATIM.search(voice)
@@ -149,6 +159,21 @@ def check_contract(turn: dict, *, downstream: bool = False) -> list[Hit]:
     return out
 
 
+# 链接、邮箱、币种代码不代表这句话是英文：中文回答里念一个下载地址，字母数会压过汉字；
+# 「XAU和XAU T资金费率」是中文问题。先把这些去掉，再按「汉字够不够多」判语种。
+_NOT_LANG = re.compile(r"https?://\S+|[\w.-]+@[\w.-]+|[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:/[\w./%-]*)?|"
+                       r"\b[A-Z][A-Z0-9]*\b")
+
+
+def _lang_zh(text: str):
+    """True 中文 / False 英文 / None 太短不判。问题 3 个有效字符起判，短于这个的「好的。」不判。"""
+    t = _NOT_LANG.sub(" ", text or "")
+    cjk, lat = len(CJK.findall(t)), len(LATIN.findall(t))
+    if cjk + lat < 3:
+        return None
+    return cjk >= 2 and cjk >= 0.3 * lat
+
+
 # ── 计分规则 ──────────────────────────────────────────────
 def check_scored(turn: dict) -> list[Hit]:
     out: list[Hit] = []
@@ -157,14 +182,10 @@ def check_scored(turn: dict) -> list[Hit]:
     query = str(turn.get("query") or "")
 
     # R8 语种不跟随
-    q_cjk, q_lat = len(CJK.findall(query)), len(LATIN.findall(query))
-    a_cjk, a_lat = len(CJK.findall(text)), len(LATIN.findall(text))
-    # 问题只要 3 个有效字符就够判语种；回答短于 8 个字符不判，避免「好的。」这类误报
-    if q_cjk + q_lat >= 3 and a_cjk + a_lat >= 8:
-        q_zh, a_zh = q_cjk > q_lat, a_cjk > a_lat
-        if q_zh != a_zh:
-            out.append(Hit("R8", "语种不跟随", "scored", 0.6, text[:40],
-                           f"提问{'中文' if q_zh else '英文'}，回答{'中文' if a_zh else '英文'}"))
+    q_zh, a_zh = _lang_zh(query), _lang_zh(text)
+    if q_zh is not None and a_zh is not None and q_zh != a_zh:
+        out.append(Hit("R8", "语种不跟随", "scored", 0.6, text[:40],
+                       f"提问{'中文' if q_zh else '英文'}，回答{'中文' if a_zh else '英文'}"))
 
     tools, empty, tools_known = _tools(turn)
     has_tools = bool(tools)
@@ -241,8 +262,10 @@ def _tools(turn: dict) -> tuple[list[str], list[str], bool]:
 
 def account_signals(turn: dict) -> dict:
     tools, empty, known = _tools(turn)
+    # 数据源能区分「查账户的工具」和别的工具（页面路径、交易对清单…）时给 account_tools，按它算；没给就照旧：有工具记录即算
+    acct = turn.get("account_tools")
     return {"personal_query": bool(PERSONAL_DATA.search(str(turn.get("query") or ""))),
-            "called_account_api": bool(tools),
+            "called_account_api": bool(tools) if acct is None else bool(acct),
             "tool_record_available": known,
             "tools_called": tools[:6],
             "tools_returned_empty": empty[:6]}

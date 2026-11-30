@@ -6,6 +6,7 @@
     python3 cli.py ingest  <bench跑批目录> --name X   把 turns.jsonl 收进 data/in/X/
     python3 cli.py check   <run>                    预检，不发请求
     python3 cli.py run     <run> [--llm auto]       判一遍
+    python3 cli.py answer  <run>                    回答维度汇总（通过/阻塞项/指标），不调模型
     python3 cli.py sheet   <run|judge.jsonl>        导出人工复核 xlsx
     python3 cli.py review  <复核表.xlsx>            复核结果：逐判据精确率/召回率、漏判清单、抽权威口径
     python3 cli.py agree   <judge.jsonl> <labels>   人机一致率（老标注格式）
@@ -13,6 +14,9 @@
     python3 cli.py rubric                           打印判据表
     python3 cli.py selftest                         自检
     python3 cli.py serve   [--port 8787]            起异步服务（接口见 docs/service.md）
+    python3 cli.py lf      <Langfuse跑批目录>        分环节判定（规划 / 资料 / 终答 + 归因），出回答维度结果
+    python3 cli.py lf-sheet  <Langfuse跑批目录> --judge <判定产出目录>   导出给人填的标注表（校准裁判用）
+    python3 cli.py lf-review <标注表.xlsx>           回收标注表：逐条判据精确率 / 漏判、各项指标的人机一致率
 """
 from __future__ import annotations
 
@@ -99,7 +103,27 @@ def cmd_run(a) -> int:
     bad = [r for r in rows if not r.get("complete")]
     if bad:
         print(f"   {len(bad)} 条判定不完整（缺材料或判据组失败），不计入结论")
+    if any(t.get("call_id") for t in turns) and not a.limit:
+        # 通话库来的批次顺手出回答维度汇总；--limit 是试跑，样本不全不出
+        _answer(a.run, a.source, out_dir)
     return 0
+
+
+def _answer(run: Path, source: str, out_dir: Path) -> int:
+    import adapters, voice_metrics
+    f = out_dir / "judge.jsonl"
+    if not f.exists():
+        print(f"{f} 不存在 —— 先 python3 cli.py run {run}")
+        return 1
+    rows = [json.loads(l) for l in f.read_text(encoding="utf-8").splitlines() if l.strip()]
+    turns = adapters.load(source, run)          # 全部轮次，空答也要，空答率的分母是它
+    res = voice_metrics.write(turns, rows, out_dir / "answer_judge.json")
+    print("\n" + voice_metrics.brief(res) + f"\nOK {out_dir / 'answer_judge.json'}")
+    return 0
+
+
+def cmd_answer(a) -> int:
+    return _answer(a.run, a.source, Path(a.out or ROOT / "data/runs" / Path(a.run).name))
 
 
 def cmd_ingest(a) -> int:
@@ -146,6 +170,13 @@ def cmd_truth(a) -> int:
     return make_truth.main(a.labels, a.out or ROOT / "data/labels/truth.jsonl")
 
 
+def cmd_lf(a) -> int:
+    """Langfuse 分环节判定。实现在 judge/lf_cli.py（并入评测仓库时带的是那个入口），这里只多做一步：读本仓库的 config.env。"""
+    load_config()
+    import lf_cli
+    return lf_cli.cmd_lf(a, default_out=ROOT / "data" / "runs")
+
+
 def cmd_probe(a) -> int:
     load_config()
     import probe
@@ -159,8 +190,11 @@ def cmd_rubric(a) -> int:
 
 
 def cmd_selftest(a) -> int:
+    import lf_selftest
     import selftest
-    return selftest.main()
+    rc = selftest.main()
+    print("\n" + "=" * 20 + " Langfuse 分环节判定 " + "=" * 20)
+    return lf_selftest.main() or rc
 
 
 def cmd_serve(a) -> int:
@@ -215,6 +249,12 @@ def main() -> int:
 
     p = sub.add_parser("check"); add_run_args(p); p.set_defaults(fn=cmd_check)
 
+    p = sub.add_parser("answer")
+    p.add_argument("run", type=Path, help="判过的那批数据（data/in/<name>）")
+    p.add_argument("--source", default="auto", choices=("auto", "voice_run", "jsonl"))
+    p.add_argument("--out", type=Path, default=None, help="judge.jsonl 所在目录，默认 data/runs/<name>")
+    p.set_defaults(fn=cmd_answer)
+
     p = sub.add_parser("sheet")
     p.add_argument("judge", type=Path, help="judge 输出目录或 judge.jsonl")
     p.add_argument("-o", "--out", type=Path, default=None)
@@ -242,6 +282,10 @@ def main() -> int:
     p.add_argument("labels", type=Path)
     p.add_argument("-o", "--out", type=Path, default=None)
     p.set_defaults(fn=cmd_truth)
+
+    import lf_cli
+    lf_cli.add_parsers(sub)                 # lf / lf-sheet / lf-review，参数只在 judge/lf_cli.py 写一份
+    sub.choices["lf"].set_defaults(fn=cmd_lf)
 
     sub.add_parser("probe").set_defaults(fn=cmd_probe)
     sub.add_parser("rubric").set_defaults(fn=cmd_rubric)

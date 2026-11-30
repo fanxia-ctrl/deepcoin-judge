@@ -142,6 +142,18 @@ def main() -> int:
     ck("工具字段缺失时 R9 不误报",
        "R9" not in {h.rule for h in objective.check_scored(
            {"query": "我这单", "voice": "您当前的仓位是 3 张。", "detail": ""})})
+    # kb-all-v4 里被 R9 误判「不可上线」的四句原话：都是操作指引或通用说明，不是账户数据
+    guide = ["您在APP首页进入交易页面，左上角切换到体验金账户，就可以查看体验金相关的奖励和明细。",
+             "您在 APP 首页点击【更多】-【活动中心】-【我的奖品】-【已发放】-【立即领取】。",
+             "您在 APP 合约交易页面，点击右上角“···”，选择“免费仓位”即可查看。",
+             "手续费率会根据您的账户等级和挂单、吃单类型有所不同，具体请以手续费率页面显示为准。"]
+    fp = [g[:12] for g in guide if "R9" in {h.rule for h in objective.check_scored(
+        {"query": "在哪看", "voice": g, "detail": "", "tool_node_titles": []})}]
+    ck("R9 不把操作指引当账户事实", not fp, f"误报：{fp}" if fp else "")
+    real = ["您在BTCUSDT有一笔多单持仓。", "您的账户余额为 0。", "您当前的持仓显示已被强平。"]
+    miss = [x for x in real if "R9" not in {h.rule for h in objective.check_scored(
+        {"query": "我的账户", "voice": x, "detail": "", "tool_node_titles": []})}]
+    ck("R9 真账户事实照抓", not miss, f"漏了：{miss}" if miss else "")
 
     print("\n[门禁]")
     ck("hard_fail 直接判死",
@@ -200,6 +212,85 @@ def main() -> int:
              for c in [cls()] if c.ready]
     ck("模型客户端已实现", True, "dify + openai 兼容")
     ck("凭证状态", True, f"已配好 {'、'.join(ready)}" if ready else "还没配 —— 填 config.env")
+
+    print("\n[通话库数据源]")
+    import json as _json
+    import tempfile
+    from pathlib import Path as _P
+    import adapters
+    import pipeline as _pl
+    import voice_metrics
+    db_rows = [
+        dict(call_id="c1", seq=1, role="agent", modality="voice", source="greeting", text="您好，我是语音客服", query_id=None),
+        dict(call_id="c1", seq=2, role="user", modality="voice", source=None, text="返佣比例怎么设的？", query_id=1, turn_trace_id="abc:def"),
+        dict(call_id="c1", seq=3, role="agent", modality="voice", source="filler:planner", text="我帮您看一下", query_id=1),
+        dict(call_id="c1", seq=4, role="agent", modality="voice", source="dify", text="合约百分之六十五。", query_id=1, tts_status="completed"),
+        dict(call_id="c1", seq=5, role="agent", modality="voice", source="dify", text="这是您上级设的。", query_id=1, tts_status="interrupted"),
+        dict(call_id="c1", seq=6, role="user", modality="voice", source=None, text="可以提高吗", query_id=2),
+        dict(call_id="c1", seq=7, role="agent", modality="voice", source="dify", text="系统繁忙，请稍后再试。", query_id=2),
+        dict(call_id="c1", seq=8, role="user", modality="voice", source=None, text="喂？", query_id=3),
+        dict(call_id="c1", seq=9, role="agent", modality="voice", source="silence", text="您还在吗", query_id=3),
+    ]
+    rd = adapters.rounds_from_calldb_rows(db_rows)
+    ck("按 query_id 归成一轮", len(rd) == 3, f"{len(rd)} 轮")
+    ck("真答只拼 dify 句，垫话和开场白不进", rd[0]["voice"] == "合约百分之六十五。这是您上级设的。"
+       and rd[0]["fillers"] == ["我帮您看一下"])
+    ck("trace id 取冒号前一段", rd[0]["trace_id"] == "abc")
+    ck("后一轮带上本通此前对话", rd[1]["history"] == [{"q": "返佣比例怎么设的？", "a": rd[0]["voice"]}])
+    ck("没有真答的轮是空答，不进判定", rd[2]["raw_answer"] == "" and not adapters.ok(rd[2]))
+    ck("通话库轮次不卡 120 字、信封规则不误报",
+       not [h for h in objective.check_contract(dict(rd[0], voice="好" * 200 + "。"))
+            if h.rule in ("R1", "R2")])
+    ck("老数据仍卡 120 字", any(h.rule == "R2" for h in objective.check_contract(
+        {"voice": "好" * 200 + "。", "raw_answer": '{"voice":"x"}', "envelope_ok": True})))
+    sysp, usr = prompts.build(groups("one")[0], build_ctx(rd[1], {}))
+    ck("prompt 里有本通此前对话", "<本通此前对话>" in usr and "返佣比例怎么设的" in usr)
+    ck("没有历史时 prompt 不变", "<本通此前对话>" not in prompts.build(groups("one")[0], ctx)[1])
+
+    class _Spy(_llm.MockClient):
+        seen: list = []
+
+        def complete(self, system, user, **kw):
+            _Spy.seen.append(system)
+            return super().complete(system, user, **kw)
+
+    r0 = _pl.judge_turn(_Spy(), rd[0], {}, 4000, groups("one"), _pl.Cache(None))
+    judged = {v["code"] for v in r0["verdicts"]}
+    ck("证据未知时证据类判据不发给模型",
+       judged == {t.code for th in THEMES if th.key in ("ontopic", "role") for t in th.tips},
+       f"判了 {len(judged)} 条")
+    ck("证据未知的主题记成缺材料", len(r0["undecidable"]) == 3 and "neg_5_2" not in _Spy.seen[-1])
+    with tempfile.TemporaryDirectory() as td:
+        (_P(td) / "turns.jsonl").write_text(
+            "".join(_json.dumps(t, ensure_ascii=False) + "\n" for t in rd), encoding="utf-8")
+        (_P(td) / "evidence.jsonl").write_text(_json.dumps(
+            {"trace_id": "abc", "evidence_text": "Knowledge evidence:\n返佣比例由上级设置", "kb_count": 1},
+            ensure_ascii=False) + "\n", encoding="utf-8")
+        merged = adapters.load("auto", _P(td))
+    ck("evidence.jsonl 按 trace id 并进轮次", merged[0]["evidence_available"] is True
+       and "上级设置" in merged[0]["evidence_text"] and merged[1]["evidence_available"] is False)
+    r1 = _pl.judge_turn(_llm.MockClient(), merged[0], {}, 4000, groups("one"), _pl.Cache(None))
+    ck("有证据后 14 条判据全判", len(r1["verdicts"]) == len(want), f"{len(r1['verdicts'])} 条")
+
+    fake_rows = [{"case_id": rd[0]["case_id"], "complete": True, "scored_rules": [], "rule_detail": [],
+                  "evidence": "", "verdicts": [{"code": "neg_2_1", "hit": True, "quote": "合约", "why": "答偏"},
+                                               {"code": "neg_2_2", "hit": False}, {"code": "neg_2_4", "hit": False},
+                                               {"code": "neg_4_1", "hit": False}]},
+                 {"case_id": rd[1]["case_id"], "complete": True, "scored_rules": ["R8"],
+                  "rule_detail": [{"rule": "R8", "why": "提问中文，回答英文", "quote": "x"}], "evidence": "",
+                  "verdicts": [{"code": "neg_2_1", "hit": False}, {"code": "neg_2_2", "hit": False},
+                               {"code": "neg_2_4", "hit": False}, {"code": "neg_4_1", "hit": None}]}]
+    am = voice_metrics.summarize(rd, fake_rows)
+    mv = am["指标值"]
+    ck("空答率分母是全部轮次", mv["空答率"] == round(1 / 3, 4), str(mv["空答率"]))
+    ck("报错话术按有回答的轮算", mv["报错话术占比"] == 0.5)
+    ck("判据类分母只算判到的轮", mv["答非所问率"] == 0.5 and mv["话术越界率"] == 0.0 and mv["答到位率"] == 0.5)
+    ck("没证据的指标是无数据不是 0", mv["编造率"] is None
+       and am["阈值检查"]["编造率"]["结果"] == "无数据")
+    ck("阻塞项超阈值 → 不通过", am["pass"] is False and any("空答率" in b for b in am["blocking"]))
+    ck("LLM 判的指标只进警告", any("答非所问率" in w for w in am["warnings"])
+       and not any("答非所问率" in b for b in am["blocking"]))
+    ck("输出形状对齐维度插件", {"pass", "blocking", "warnings", "指标值", "阈值检查", "证据", "理由"} <= set(am))
 
     print("\n[服务]")
     try:

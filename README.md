@@ -28,6 +28,32 @@ bash serve.sh                                          # 起异步服务（后�
 回答里的平台事实跟切片相悖才算命中，切片里没提的归 neg_5_1。14 条判据每条都判。
 `data/labels/truth.jsonl` 是上一批标注留下的人工口径，只覆盖那 100 条，不加 `--no-truth` 时优先用它。
 
+### 判通话库里的真实通话
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install pymysql openpyxl     # 只有拉数据这一步要 pymysql
+.venv/bin/python tools/pull_calldb.py --hours 24 --name tc-test-1120  # 只读，落 data/in/<name>/turns.jsonl
+python3 cli.py run data/in/tc-test-1120 --no-truth                    # 判，顺手出 answer_judge.json
+python3 cli.py answer data/in/tc-test-1120                            # 只重算回答维度汇总，不调模型
+```
+
+连库配置放 `config.local.env`（已 gitignore，键名见 `tools/pull_calldb.py` 开头）。
+
+通话库里一行是一句话，`judge/adapters.py::rounds_from_calldb_rows` 按 `query_id` 归成一轮：
+用户话 = 问题，`source=dify` 的句子拼起来 = 回答，垫话 / 开场白 / 静默提醒不进回答；同一通的前几轮作为
+「本通此前对话」带给 judge，只用来看懂指代。
+
+**没有 trace 时只判 9 条。** 通话库里没有召回原文和工具记录，这种轮次 `evidence_available=false`，
+T1 / T3 / T5 整个不发给模型、记成缺材料 —— 把「证据未知」当「零召回」发出去会被判成无据强答。
+拿到 trace 后，在同目录放一个 `evidence.jsonl`（一行一轮，用 `trace_id` 或 `case_id` 对上，
+字段 `evidence_text / route_rules / tool_calls / kb_hits / kb_count / kb_top_score / route_case`），
+重跑 `run` 就是 14 条全判，别的不用动。
+
+`answer_judge.json` 是回答维度的汇总，形状和 voice-judger 的维度插件一致
+（`pass / blocking / warnings / 指标值 / 阈值检查 / 证据 / 理由`），阈值在 `judge/answer_thresholds.json`：
+空答率、报错话术、语言一致是规则算的，超了就不通过；答非所问、答到位、话术越界、编造、有据不答是模型判的，
+人机一致率达标前只进警告。
+
 其他数据源：`bench/runs/<run_id>` 目录（要有 `turns.jsonl`）或对齐了字段的 jsonl（`--source jsonl`）。
 再多一种 = 在 `judge/adapters.py` 加一个 loader。
 
