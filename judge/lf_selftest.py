@@ -38,9 +38,11 @@ def ck(name: str, cond: bool, detail: str = "") -> None:
 # 假裁判的脚本：客户这句话 → 命中哪些判据（现有 14 条的命中要带一段回答原文，否则会被引用校验翻回）
 SCRIPT = {
     "我现在持仓亏了多少？": {"hit": {"neg_6_1": "", "neg_3_1": "您现在的持仓亏损是三百二十 U"}, "correct": "错", "kb": "误召回"},
-    "跟单分润比例是多少？": {"hit": {"neg_7_1": "", "neg_5_1": "跟单分润比例一般是百分之十"}, "correct": "错", "kb": "误召回"},
+    "跟单分润比例是多少？": {"hit": {"neg_1_1": "跟单分润比例一般是百分之十"}, "correct": "错", "kb": "无召回"},
     "赠金能提现吗？": {"hit": {"neg_2_1": "手续费是按成交额收取的"}, "correct": "错", "kb": "正确"},
-    "好的谢谢。": {"hit": {"neg_6_3": ""}, "na": ("neg_6_3",), "correct": "无依据可判", "kb": "无召回"},
+    "好的谢谢。": {"hit": {"neg_6_2": ""}, "na": ("neg_6_2",), "correct": "无依据可判", "kb": "无召回"},
+    # 规划要求查了账户数据，假裁判仍判「该查的没查」：按口径（查了就不算）应当被翻回
+    "帮我查一下我的资金余额。": {"hit": {"neg_6_1": ""}, "correct": "对", "kb": "正确"},
     # 这一轮系统查了账户、数据也回来了，假裁判仍判「未取证」：按判据定义应当被翻回
     "我的合约仓位现在什么情况？": {"hit": {"neg_3_1": "您现在有一张比特币多单"}, "correct": "对", "kb": "正确"},
 }
@@ -134,12 +136,13 @@ def main() -> int:
     print("\n[判定解析]")
     six = [{"code": c, "applies": True, "hit": False, "quote": "", "why": ""} for c in stages.CODES]
     vs, err = stages.parse_verdicts(json.dumps({"verdicts": six}))
-    ck("六条齐全", len(vs) == 6 and not err, err)
+    NC = len(stages.CODES)
+    ck("判据齐全", len(vs) == NC == 3 and not err, err)
     vs, err = stages.parse_verdicts("思考……</think>```json\n" + json.dumps({"verdicts": six}) + "\n```")
-    ck("带思考、带代码块也能取", len(vs) == 6 and not err, err)
+    ck("带思考、带代码块也能取", len(vs) == NC and not err, err)
     cut = json.dumps({"verdicts": six})
     vs, err = stages.parse_verdicts(cut[:cut.rindex('{"code"')])
-    ck("截断时救回前几条并点名缺的", len(vs) == 5 and "neg_8_2" in err, err)
+    ck("截断时救回前几条并点名缺的", len(vs) == NC - 1 and "neg_8_1" in err, err)
     ck("空回复说清原因", stages.parse_verdicts("")[1].startswith("空回复"))
     vv = [{"code": "neg_6_1", "applies": True, "hit": True, "quote": "", "why": "规划本身有查，故判不命中？"},
           {"code": "neg_6_2", "applies": True, "hit": True, "quote": "", "why": "检索句查的是别的事"}]
@@ -160,7 +163,11 @@ def main() -> int:
     ck("只有回答有问题 → 主因算终答", prim["赠金能提现吗？"] == "终答", prim["赠金能提现吗？"])
     ck("空答 → 终答", prim["那我想问一下那个。"] == "终答" and "回答为空" in r["那我想问一下那个。"]["attribution"]["stage_issues"]["终答"])
     ck("数据没取到 → 资料", prim["帮我查一下我的资金余额。"] == "资料", prim["帮我查一下我的资金余额。"])
-    v = next(x for x in r["好的谢谢。"]["stage_verdicts"] if x["code"] == "neg_6_3")
+    v61 = next(x for x in r["帮我查一下我的资金余额。"]["stage_verdicts"] if x["code"] == "neg_6_1")
+    ck("规划要求查了账户数据，「该查的没查」按口径不算", v61["hit"] is False and "按口径不算" in v61["why"], str(v61))
+    ck("知识库没召回由规则算：写了检索句、资料里没有知识库内容", "知识库没召回" in r["跟单分润比例是多少？"]["attribution"]["stage_issues"]["资料"]
+       and not any(x["hit"] for x in r["好的谢谢。"]["rules"] if x["code"] == "rule_kb_empty"))
+    v = next(x for x in r["好的谢谢。"]["stage_verdicts"] if x["code"] == "neg_6_2")
     ck("前提不成立的命中作废", v["hit"] is False and prim["好的谢谢。"] == "无", str(v))
     b1 = r["我的合约仓位现在什么情况？"]
     v31 = next(x for x in b1["base"]["verdicts"] if x["code"] == "neg_3_1")
@@ -173,9 +180,11 @@ def main() -> int:
        f"{m['空答率']} {m['被打断没作答_次']} {m['轮数']}")
     ck("数据没取到 1/2", m["要查的数据没取到率"] == 0.5, str(m["要查的数据没取到率"]))
     ck("对/部分/错只算可判的轮次", m["正确率_错"] == round(3 / 8, 4) and m["正确率_对"] == round(5 / 8, 4), f"{m['正确率_对']} {m['正确率_错']}")
-    ck("召回四分", m["无召回或误召回率"] == round(3 / 9, 4), str(m["无召回或误召回率"]))
-    ck("分环节指标", m["该查没查率"] == round(1 / 9, 4) and m["知识不够答率"] == round(1 / 9, 4) and m["规划有问题_次"] == 1, json.dumps(
-        {k: m[k] for k in ("该查没查率", "知识不够答率", "规划有问题_次")}, ensure_ascii=False))
+    ck("召回四分", m["无召回或误召回率"] == round(3 / 9, 4) and m["知识库召回错率"] == round(1 / 7, 4),
+       f"{m['无召回或误召回率']} {m['知识库召回错率']}")
+    ck("分环节指标", m["该查没查率"] == round(1 / 9, 4) and m["知识库没召回率"] == round(1 / 5, 4) and m["规划有问题_次"] == 1, json.dumps(
+        {k: m[k] for k in ("该查没查率", "知识库没召回率", "规划有问题_次")}, ensure_ascii=False))
+    ck("v3 去掉的维度不再出指标", not ({"知识不够答率", "不该查却查率", "多轮衔接问题率", "有据不答率"} & set(m)))
     ck("阻塞项超阈值 → 不通过", res["pass"] is False and any(b.startswith("空答率") for b in res["blocking"]))
     ck("模型判的指标只进警告", any(w.startswith("正确率_错") for w in res["warnings"])
        and not any(b.startswith("正确率") for b in res["blocking"]))
@@ -206,7 +215,7 @@ def main() -> int:
            {k: v["总数"] for k, v in sinfo["层"].items()} == {"规划": 1, "资料": 2, "终答": 2, "无": 4}, str(sinfo["层"]))
         ck("表的结构：说明、标注、材料全文、判据表、抽样说明，机器结论藏在隐藏表",
            [w.title for w in wb.worksheets if w.sheet_state == "visible"] == ["填写说明", "标注", "材料全文", "判据表", "抽样说明"]
-           and wb["_机器"].sheet_state == "hidden" and wb["判据表"].max_row == 21)
+           and wb["_机器"].sheet_state == "hidden" and wb["判据表"].max_row == 18)
         ck("人直接标的三项不显示机器的结论", not any(h in ("机器判定", "correct", "kb_recall") for h in hdr)
            and hdr.index(lf_sheet.H_NEED) < hdr.index("规划") < hdr.index("回答") < hdr.index(lf_sheet.H_CORRECT) < hdr.index("命中1"))
         line = {str(r[0].value): r for r in ws.iter_rows(min_row=2)}
@@ -222,7 +231,7 @@ def main() -> int:
 
         N, C, R, G, M = lf_sheet.H_NEED, lf_sheet.H_CORRECT, lf_sheet.H_RECALL, lf_sheet.H_STAGE, lf_sheet.H_MISS
         fill("我现在持仓亏了多少？", **{N: "要", C: "错", R: "误召回", "命中1 判对吗": "对", "命中2 判对吗": "错", M: "无", G: "规划"})
-        fill("跟单分润比例是多少？", **{N: "不要", C: "错", R: "误召回", "命中1 判对吗": "对", "命中2 判对吗": "✅", M: "有",
+        fill("跟单分润比例是多少？", **{N: "不要", C: "错", R: "无召回", "命中1 判对吗": "✅", M: "有",
                                  lf_sheet.H_MISS_WHICH: "neg_2_2 该讲的规则没讲", lf_sheet.H_MISS_WHY: "没讲分润怎么算", G: "资料"})
         fill("赠金能提现吗？", **{N: "不要", C: "错", R: "正确", "命中1 判对吗": "对", M: "无", G: "终答"})
         fill("合约手续费怎么收？", **{N: "不要", C: "对", R: "正确", M: "无", G: "没问题"})
@@ -232,8 +241,8 @@ def main() -> int:
         rv = lf_review.compute(lf_review.read(xlsx))
         cr = {a["code"]: a for a in rv["criteria"]}
         ck("只算填过的行", rv["labeled"] == 6 and rv["sheet_rows"] == 9, f"{rv['labeled']}/{rv['sheet_rows']}")
-        ck("逐条判据的精确率", cr["neg_6_1"]["precision"] == 1.0 and cr["neg_3_1"]["precision"] == 0.0 and cr["neg_5_1"]["tp"] == 1)
-        ck("人补标的漏判算进召回", cr["neg_2_2"]["fn"] == 1 and cr["neg_2_2"]["recall"] == 0.0 and cr["neg_7_1"]["recall"] == 1.0)
+        ck("逐条判据的精确率", cr["neg_6_1"]["precision"] == 1.0 and cr["neg_3_1"]["precision"] == 0.0 and cr["neg_1_1"]["tp"] == 1)
+        ck("人补标的漏判算进召回", cr["neg_2_2"]["fn"] == 1 and cr["neg_2_2"]["recall"] == 0.0)
         g = rv["groups"]
         ck("指标按抽样层加权：机器口径 → 人工口径", g["编造"]["machine"] == round(1 / 9, 4) and g["编造"]["agree"] == 1.0
            and g["没答到位"]["machine"] == round(2 / 9, 4) and g["没答到位"]["human"] == round(3 / 9, 4) and g["没答到位"]["only_human"] == 1,
@@ -245,13 +254,57 @@ def main() -> int:
            str(rv["need"]))
         ck("回收报告能出", "## 1 逐条判据" in lf_review.render(rv, "标注表.xlsx"))
 
+        # 逐维度直接标的表（--focus）：一轮一组行、每个维度一行，表里没有机器的结论；回收时逐个维度对照机器
+        fx, finfo = lf_sheet.build_dims(turns, rows, tmp / "标注表_逐维度.xlsx", source="自检", total=200)
+        fwb = openpyxl.load_workbook(fx)
+        fws = fwb["标注"]
+        fh = [c.value for c in fws[1]]
+        D = lf_sheet.dims()
+        ck("逐维度表：一轮一组行、每个维度一行，分层按机器的结论",
+           fws.max_row - 1 == 9 * len(D) and len(D) == 13 and list(finfo["层"]) == list(lf_sheet.FOCUS_NAMES) and finfo["行数"] == 9, str(finfo))
+        pre = {(str(r[0].value), str(r[fh.index(lf_sheet.H_DIM)].value)): r[fh.index(lf_sheet.H_LABEL)].value for r in fws.iter_rows(min_row=2)}
+        cid_ = {x["query"]: str(x["case_id"]) for x in rows}
+        ck("AI 判 / 规则算的维度先填好，人判的空着；规划查了账户的「该查的没查」按规则先填",
+           pre[(cid_["跟单分润比例是多少？"], "知识库没召回")] == "命中" and pre[(cid_["赠金能提现吗？"], "检索句不对题")] == "没命中"
+           and pre[(cid_["赠金能提现吗？"], "答非所问")] is None and pre[(cid_["帮我查一下我的资金余额。"], "该查的没查")] == "没命中"
+           and pre[(cid_["赠金能提现吗？"], "该查的没查")] is None, str(finfo["先填"]))
+        shown = " ".join(str(c.value or "") for r in fws.iter_rows(min_row=2) for c in r[fh.index(lf_sheet.H_STAGE_COL):])
+        ck("逐维度表：没有判据编号，人判的维度不放机器的结论",
+           not any("判对吗" in str(h) or str(h).startswith("命中") or "漏" in str(h) for h in fh) and "neg_" not in shown and "引用：" not in shown
+           and fwb["_机器"].sheet_state == "hidden" and [w.title for w in fwb.worksheets if w.sheet_state == "visible"]
+           == ["填写说明", "标注", "材料全文", "维度表", "抽样说明"])
+        K = "不是按知识库答的"
+        dK = next(d for d in D if d["key"] == K)
+        live = [x for x in rows if not x.get("skipped")]
+        m_yes = [str(x["case_id"]) for x in live if lf_sheet.machine_dim(x, dK)[0] == "命中"]
+        m_no = [str(x["case_id"]) for x in live if lf_sheet.machine_dim(x, dK)[0] in ("没命中", "不适用")]
+        fcell = {(str(r[0].value), str(r[fh.index(lf_sheet.H_DIM)].value)): r for r in fws.iter_rows(min_row=2)}
+        for case, v, why in ((m_yes[0], "命中", "资料里没有这句"), (m_no[0], "命中", "数字没有出处"), (m_no[1], "没命中", ""), (m_no[2], "拿不准", "")):
+            fcell[(case, K)][fh.index(lf_sheet.H_LABEL)].value = v
+            fcell[(case, K)][fh.index(lf_sheet.H_WHY)].value = why
+        fcell[(m_no[1], lf_sheet.D_CORRECT)][fh.index(lf_sheet.H_LABEL)].value = "对"
+        fcell[(m_no[1], "检索句不对题")][fh.index(lf_sheet.H_CHECK)].value = "错"          # AI 先填的格：核对为错、没改值 → 按反过来的算
+        fcell[(m_no[0], "检索句不对题")][fh.index(lf_sheet.H_CHECK)].value = "对"
+        fwb.save(fx)
+        ck("回收时能认出是哪种表", lf_review.is_dims(fx) and not lf_review.is_dims(xlsx))
+        fv = lf_review.compute_dims(lf_review.read_dims(fx))
+        fa = next(g for g in fv["dims"] if g["维度"] == K)
+        fi = next(g for g in fv["indicators"] if g["指标"] == "编造率")
+        ck("逐维度表回收：逐个维度对照机器，拿不准的不计", fv["labeled"] == 4 and fa["n"] == 3 and fa["both"] == 1 and fa["only_human"] == 1
+           and fa["neither"] == 1 and fa["拿不准或没填"] == 1, json.dumps(fa, ensure_ascii=False))
+        fq = next(g for g in fv["dims"] if g["维度"] == "检索句不对题")
+        ck("逐维度表回收：AI 先填的格以人的核对为准", fq["先填的格"] >= 2 and fq["核对为对"] == 1 and fq["核对为错"] == 1
+           and fq["only_human"] + fq["only_machine"] == 1, json.dumps(fq, ensure_ascii=False))
+        ck("逐维度表回收：指标由维度合成，分歧带人和机器各自的理由", fi["n"] >= 2 and any(x["维度"] == K and x["人的理由"] == "数字没有出处" for x in fv["diff"])
+           and "## 4 分歧明细" in lf_review.render_dims(fv, "x"), json.dumps(fi, ensure_ascii=False))
+
     print("\n[输出不规范时]")
     c2 = Scripted("fenced")
     rows2, _, res2 = lf_pipeline.run(turns, c2, tmp / "out2", info=info, workers=2, progress=lambda *_: None)
     ck("带思考和代码块的输出结果不变", [x["attribution"]["primary"] for x in rows2] == [x["attribution"]["primary"] for x in rows])
     c3 = Scripted("cut")
     rows3, s3, res3 = lf_pipeline.run(turns, c3, tmp / "out3", info=info, workers=2, retries=1, progress=lambda *_: None)
-    v = next(x for x in rows3[0]["stage_verdicts"] if x["code"] == "neg_8_2")
+    v = next(x for x in rows3[0]["stage_verdicts"] if x["code"] == "neg_8_1")
     ck("截断时重试一次，仍缺的那条记未判", c3.calls == 1 + 8 * 1 + 9 * 2 and v["hit"] is None and rows3[0]["stage_error"] != "",
        f"{c3.calls} 次 {v}")
     ck("有未判的轮次不算「没问题」", s3["usable"] == 0 and rows3[0]["attribution"]["primary"] == "未判", str(s3["usable"]))

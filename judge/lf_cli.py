@@ -60,7 +60,7 @@ def cmd_lf(a, default_out: Path | None = None) -> int:
 
 def cmd_lf_sheet(a) -> int:
     import lf_sheet
-    return lf_sheet.main(Path(a.run), Path(a.judge), a.out, a.n_final, a.n_clean, a.seed)
+    return lf_sheet.main([Path(x) for x in a.run], [Path(x) for x in a.judge], a.out, a.n_final, a.n_clean, a.seed, a.focus, a.total, a.keep)
 
 
 def cmd_lf_review(a) -> int:
@@ -90,12 +90,16 @@ def add_parsers(sub) -> None:
     p.set_defaults(fn=cmd_lf)
 
     p = sub.add_parser("lf-sheet")
-    p.add_argument("run", help="Langfuse 跑批目录（要里面的资料原文）")
-    p.add_argument("--judge", required=True, help="lf 的产出目录（或里面的 lf_judge.jsonl）")
+    p.add_argument("run", nargs="+", help="Langfuse 跑批目录（要里面的资料原文）；可以给几个，合起来抽")
+    p.add_argument("--judge", required=True, nargs="+", help="lf 的产出目录（或里面的 lf_judge.jsonl）；和跑批目录按顺序一一对应")
     p.add_argument("-o", "--out", type=Path, default=None, help="默认写到判定产出目录下的 标注表.xlsx")
     p.add_argument("--n-final", type=int, default=45, help="机器判主因在终答的轮次抽多少（规划、资料两层全取）")
     p.add_argument("--n-clean", type=int, default=45, help="机器没发现问题的轮次抽多少（用来找漏判）")
     p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--focus", action="store_true",
+                   help="逐维度直接标的表：共抽 --total 轮，每个维度一行，人直接标有没有命中和理由（表里没有机器的结论）；抽样重点照顾机器和期望差得多的几项")
+    p.add_argument("--total", type=int, default=200, help="--focus 时一共抽多少轮")
+    p.add_argument("--keep", type=Path, default=None, help="--focus 时沿用这张旧表的同一批轮次和抽样层（判定产出里只要有这些轮次就行）")
     p.set_defaults(fn=cmd_lf_sheet)
 
     p = sub.add_parser("lf-review")

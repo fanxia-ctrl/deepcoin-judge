@@ -184,8 +184,11 @@ def _evidence_text(calls: list[tuple]) -> str:
     return "\n\n".join(parts)
 
 
-# 规划里的查询意图 → 该由哪个工具把数据带回来。没列出的 query_* 都是账户数据（lookup_account）。
-INTENT_TOOL = {"query_instrument_list": "find_instruments", "query_announcements": "get_announcements"}
+# 规划里的查询意图 → 该由哪个工具把数据带回来。没列出的都是账户数据（lookup_account）。
+# search_web / exchange_rank 不带 query_ 前缀，也各有自己的工具；漏了它们，规划一要联网搜索或交易所排名就会被记成「没取到」
+# （整套 2645 轮里这样错记了 58 轮）。联网搜索「没有搜到相关结果」是查了、没有结果，照口径算取到。
+INTENT_TOOL = {"query_instrument_list": "find_instruments", "query_announcements": "get_announcements",
+               "search_web": "search_web", "exchange_rank": "get_exchange_rank"}
 
 
 def _data_status(plan: dict, calls: list[tuple], mcp: dict | None) -> dict:

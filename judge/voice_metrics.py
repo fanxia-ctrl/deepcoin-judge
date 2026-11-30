@@ -114,7 +114,8 @@ def summarize(turns: list[dict], rows: list[dict], th: dict | None = None) -> di
     num = den = 0
     for r in rows:
         vs = judged(r, NOT_SOLVED)
-        if len(vs) < len(NOT_SOLVED):
+        sent = {v.get("code") for v in r.get("verdicts") or []} & set(NOT_SOLVED)   # lf 流程没发 neg_2_2，按发了的那几条算
+        if not sent or len(vs) < len(sent):
             continue
         den += 1
         num += not any(v.get("hit") for v in vs.values())

@@ -3,9 +3,10 @@
 """Langfuse 数据的整条判定流程：读 trace → 每轮取材料 → 判定 → 归因 → 回答维度结果（评测仓库插件的形状）。
 
 每轮两次模型调用：
-  ① pipeline.judge_turn   现有 14 条判据（终答），原样复用，不改口径
-  ② stages               规划 3 条 + 资料 1 条 + 终答新增 2 条 + 综合判定（对/部分/错、召回四分），一次调用
-规则算的项（空答、报错话术、字数、语言、要查的数据取没取到、长度是否超档位）不调模型。
+  ① pipeline.judge_turn   终答判据：rubric 的现有判据按 answer_dims.lf_themes() 裁过、改写过（维度 v3）
+  ② stages               规划 2 条 + 终答 1 条 + 综合判定（对/部分/错、召回四分），一次调用
+规则算的项（空答、报错话术、字数、语言、要查的数据取没取到、知识库没召回、长度是否超档位）不调模型。
+维度清单、谁说了算见 answer_dims.py。
 
 模型端点连不上时不拖住整批（评测仓库对各维度的要求）：正式判之前先发一次最小请求，不通就只跑规则；
 中途连续调不通也停，后面的轮次模型判的部分记「未判」，原因写进结果的「未判项」。
@@ -27,6 +28,7 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
+import answer_dims
 import stages
 import voice_metrics
 from pipeline import Cache, judge_turn, retry_hint
@@ -38,31 +40,31 @@ HERE = Path(__file__).resolve().parent
 EVIDENCE_CHARS = 24000     # 一轮的工具资料最长约 1 万字，加上系统给的本轮信息最长约 3 千字，不截
 
 # 模型判的分环节判据 → 指标名
-STAGE_METRICS = {"neg_6_1": "该查没查率", "neg_6_2": "检索句不对题率", "neg_6_3": "不该查却查率",
-                 "neg_7_1": "知识不够答率", "neg_8_1": "不适合电话说率", "neg_8_2": "多轮衔接问题率"}
-RULE_METRICS = {"rule_data": "要查的数据没取到率", "rule_length": "长度超档位率"}
+STAGE_METRICS = {"neg_6_1": "该查没查率", "neg_6_2": "检索句不对题率", "neg_8_1": "不适合电话说率"}
+RULE_METRICS = {"rule_data": "要查的数据没取到率", "rule_kb_empty": "知识库没召回率", "rule_length": "长度超档位率"}
 # 指标 → 归在哪个环节（报告里的「归属维度」列）
 METRIC_STAGE = {
-    "该查没查率": "规划", "检索句不对题率": "规划", "不该查却查率": "规划", "规划有问题_次": "规划",
-    "要查的数据没取到率": "资料", "知识不够答率": "资料", "无召回或误召回率": "资料", "资料有问题_次": "资料",
+    "该查没查率": "规划", "检索句不对题率": "规划", "规划有问题_次": "规划",
+    "要查的数据没取到率": "资料", "知识库没召回率": "资料", "知识库召回错率": "资料", "无召回或误召回率": "资料", "资料有问题_次": "资料",
     "空答率": "终答", "报错话术占比": "终答", "语言不一致率": "终答", "整轮超100字占比": "终答", "单句50字内占比": "终答",
-    "答非所问率": "终答", "答到位率": "终答", "话术越界率": "终答", "编造率": "终答", "有据不答率": "终答",
-    "不适合电话说率": "终答", "多轮衔接问题率": "终答", "长度超档位率": "终答", "终答有问题_次": "终答",
+    "答非所问率": "终答", "答到位率": "终答", "话术越界率": "终答", "编造率": "终答",
+    "不适合电话说率": "终答", "长度超档位率": "终答", "终答有问题_次": "终答",
     "正确率_对": "整轮", "正确率_部分": "整轮", "正确率_错": "整轮",
 }
 # 要调模型才有的指标：没调模型 / 中途停了的时候在「未判项」里点名
-LLM_METRICS = ("正确率_对", "正确率_错", "无召回或误召回率", "编造率", "有据不答率", "答非所问率", "答到位率", "话术越界率",
-               "该查没查率", "检索句不对题率", "不该查却查率", "知识不够答率", "不适合电话说率", "多轮衔接问题率")
+LLM_METRICS = ("正确率_对", "正确率_错", "无召回或误召回率", "知识库召回错率", "编造率", "答非所问率", "答到位率", "话术越界率",
+               "该查没查率", "检索句不对题率", "不适合电话说率")
 # 评测规范「回答」维度里这条流程还判不了的项，如实列出来，不假装判过
 NOT_READY = [
     {"指标": "路由正确率", "原因": "规范口径是与人工标注的路由比对，这批数据没有人工标注"},
     {"指标": "端一致", "原因": "要同一个问题在网页端和 App 端各跑一遍再比，单批通话比不了"},
-    {"指标": "数字逐个核对（nums 三值）", "原因": "未实现；目前数字是否有据并在「与资料不冲突」「编造」里一起判"},
+    {"指标": "数字逐个核对（nums 三值）", "原因": "未实现；目前数字是否有据在「不是按知识库答的」（编造率）里一起判"},
     {"指标": "逐条 bug 回归规则（规范第 12 节）", "原因": "未逐条实现；其中答非所问、编造、无召回硬答已由现有判据覆盖"},
 ]
 METHOD = ("数据 = 这批通话的 Langfuse trace（按轮取 planner / final_answer 等节点；终答输入里的资料还原成逐次工具调用，"
           "和模型当时看到的一致）。规则算：空答、报错话术、字数、语言一致、要查的数据取没取到、长度是否超档位。"
-          "模型判（每轮两次调用）：现有 14 条判据（终答）+ 规划 3 条、资料 1 条、终答 2 条，以及 对/部分/错、召回四分；"
+          "模型判（每轮两次调用）：终答判据（维度 v3，见 answer_dims.py）+ 规划 2 条、终答 1 条，以及 对/部分/错、召回四分；"
+          "编造率 = 「不是按知识库答的」（和资料相反或资料里没有）；答到位率 = 答非所问、笼统到不可执行都没命中；"
           "模型判的指标在人机一致率校准前只观察、不卡版本。没有 trace 的通不判。"
           "客户话没说完接着说、这一轮被新的一句顶掉而没作答的（终答节点标了被客户打断、回答为空），"
           "按规范「空答率扣除拆轮前段」不算空答、不参与判定，单独计数（被打断没作答_次）。")
@@ -165,6 +167,7 @@ def judge_stage(client, turn: dict, cache: Cache, retries: int = 1, temperature:
     for c in missing:                           # 没判到的补 null，不当成「没命中」
         vs.append({"code": c, "applies": None, "hit": None, "quote": "", "why": "[未判] " + (err or "模型漏判")})
     stages.self_consistent(vs)
+    answer_dims.enforce_queried(turn, vs)       # 该查的没查：规划要求查了账户数据就不算
     for v in vs:                                # 前提不成立时不算命中
         if v.get("applies") is False and v.get("hit") is True:
             v["hit"] = False
@@ -310,7 +313,7 @@ def answer_result(turns: list[dict], rows: list[dict], bases: list[dict], info: 
                "参与判定轮数": len(turns), "有回答轮数": res["样本"]["有回答"], "模型判完整轮数": s["complete"]}
     if info.get("excluded_foreign") is not None:
         m["排除外语轮_次"] = info["excluded_foreign"]
-    m.update(res["指标值"])
+    m.update({k: v for k, v in res["指标值"].items() if k != "有据不答率"})     # v3 不判有据不答
 
     def note(kind: str, r: dict, why: str = "", quote: str = ""):
         t = by_id.get(str(r.get("case_id")), r)
@@ -328,6 +331,8 @@ def answer_result(turns: list[dict], rows: list[dict], bases: list[dict], info: 
             note("回答错", r, f"应为：{o.get('expect') or ''}")
     kb = [(r, o) for r, o in ov if o.get("kb_recall")]
     m["无召回或误召回率"] = _ratio(sum(1 for _, o in kb if o["kb_recall"] in ("无召回", "误召回")), len(kb))
+    kb_got = [(r, o) for r, o in kb if o["kb_recall"] != "无召回"]          # 召回错：查到了知识库资料的轮次里，都和问题无关的比例
+    m["知识库召回错率"] = _ratio(sum(1 for _, o in kb_got if o["kb_recall"] == "误召回"), len(kb_got))
     # 分环节（模型判）：分母 = 判到了且前提成立的轮次
     for code, name in STAGE_METRICS.items():
         num = den = 0
@@ -419,7 +424,7 @@ def run(turns: list[dict], client, out_dir: Path, *, info: dict | None = None, w
             rules_only, llm = True, {"mode": "规则", "name": "规则（未调模型）", "why": guard.reason}
     # 缓存按裁判分开放：同一个产出目录换了模型重判时，不会拿到别的模型的旧结果
     cache = Cache(None if rules_only else out_dir / f"cache-{_slug(name)}-{_slug(model)}.jsonl")
-    grps = groups("one")
+    grps = groups("one", answer_dims.lf_themes())
     pairs = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futs = {pool.submit(judge_one, guard, t, cache, grps, retries, rules_only): t for t in turns}

@@ -4,7 +4,15 @@
 
     python3 cli.py lf-review <标注表.xlsx> [-o 一致率.md]
 
-出四样：
+两种表都认，按表头自动分辨。
+
+逐维度直接标的表（lf-sheet --focus 导出的：一轮一组行、每个维度一行，人标「有没有命中」和理由）出四样：
+  1 各项指标：机器口径 → 人工口径，对照规范的期望
+  2 逐个维度：机器认为命中的、人认为命中的各多少，逐轮一致率、kappa、精确率、召回率
+  3 回答对不对：人和机器的对照
+  4 分歧明细：人和机器结论不一样的轮次，并排列出人写的理由和机器的引用、理由——看机器的理解和人差在哪
+
+「机器先判、人来核」的旧表（不带 --focus 导出的）出四样：
   1 逐条判据：机器命中里人判「对」的比例（精确率）、人补标的漏判（召回率）
   2 各项指标：机器口径的值 → 按人的标注修正后的值，以及逐轮一致率
   3 人直接给的三项标签（回答对不对 / 知识库资料切不切题 / 问题出在哪个环节）和机器的对照
@@ -235,13 +243,219 @@ def render(res: dict, src: str = "") -> str:
     return "\n".join(L) + "\n"
 
 
+# ---------------------------------------------------------------- 逐维度直接标的表（lf-sheet --focus 导出的）
+HIT = {"命中": "命中", "有": "命中", "是": "命中", "没命中": "没命中", "未命中": "没命中", "没有": "没命中", "无": "没命中", "否": "没命中",
+       "不适用": "不适用"}
+
+
+def is_dims(xlsx: Path) -> bool:
+    from openpyxl import load_workbook
+    wb = load_workbook(xlsx, read_only=True)
+    return "标注" in wb.sheetnames and S.H_LABEL in [str(c.value or "") for c in next(wb["标注"].iter_rows(min_row=1, max_row=1))]
+
+
+def read_dims(xlsx: Path) -> list[dict]:
+    """一行 = 一轮的一个维度。label：命中 / 没命中 / 不适用 / None（拿不准、没填、不认识的写法）；回答对不对一行是 对 / 部分 / 错 / 无依据可判。"""
+    from openpyxl import load_workbook
+    wb = load_workbook(xlsx, data_only=True)
+    ws, mach = wb["标注"], wb["_机器"]
+    hdr = [str(c.value or "") for c in ws[1]]
+    col = {h: i for i, h in enumerate(hdr)}
+    miss = [h for h in ("编号", S.H_DIM, S.H_LABEL, S.H_WHY) if h not in col]
+    if miss:
+        raise SystemExit(f"这张表缺列：{'、'.join(miss)}（要用 lf-sheet --focus 导出的表）")
+    mh = [str(c.value or "") for c in mach[1]]
+    m_by = {(str(r[0]), str(r[1])): dict(zip(mh, r)) for r in mach.iter_rows(min_row=2, values_only=True) if r and r[0]}
+    out = []
+    for r in ws.iter_rows(min_row=2, values_only=True):
+        cid, dim = str(r[col["编号"]] or "").strip(), str(r[col[S.H_DIM]] or "").strip()
+        m = m_by.get((cid, dim))
+        if not m:
+            continue
+        raw = str(r[col[S.H_LABEL]] or "").strip()
+        label = ALIAS[S.H_CORRECT].get(raw) if dim == S.D_CORRECT else HIT.get(raw)
+        pre = str(m.get("表里先填的") or "").strip()
+        chk = str(r[col[S.H_CHECK]] or "").strip() if S.H_CHECK in col else ""
+        if pre:                                  # AI / 规则先填的格子：以人的核对为准
+            if chk == "对":
+                label = HIT.get(pre)
+            elif chk == "错":
+                label = label if label and raw != pre else {"命中": "没命中", "没命中": "命中"}.get(HIT.get(pre))
+            else:
+                label = None
+            raw = chk
+        out.append({"id": cid, "dim": dim, "raw": raw, "label": label, "why": str(r[col[S.H_WHY]] or "").strip(),
+                    "pre": pre, "check": chk,
+                    "m": m.get("机器结论"), "m_why": json.loads(m.get("机器的引用和理由") or "[]"),
+                    "stratum": m.get("抽样层"), "N": int(m.get("层总数") or 0), "primary": m.get("机器主因")})
+    return out
+
+
+def _stats(trip: list[tuple]) -> dict:
+    """trip = [(机器认为有, 人认为有, 权重)] → 机器口径 / 人工口径 / 一致率 / kappa / 四格计数 / 精确率 / 召回率（比例都加权）。"""
+    wn = sum(w for _, _, w in trip)
+    cnt = Counter((m, h) for m, h, _ in trip)
+    ws_ = defaultdict(float)
+    for m, h, w in trip:
+        ws_[(m, h)] += w
+    return {"n": len(trip), "machine": _rate(sum(w for m, _, w in trip if m), wn), "human": _rate(sum(w for _, h, w in trip if h), wn),
+            "agree": _rate(sum(w for m, h, w in trip if m == h), wn), "kappa": kappa([(m, h) for m, h, _ in trip]),
+            "both": cnt[(True, True)], "only_machine": cnt[(True, False)], "only_human": cnt[(False, True)], "neither": cnt[(False, False)],
+            "precision": _rate(ws_[(True, True)], ws_[(True, True)] + ws_[(True, False)]),
+            "recall": _rate(ws_[(True, True)], ws_[(True, True)] + ws_[(False, True)])}
+
+
+def compute_dims(rows: list[dict]) -> dict:
+    D = S.dims()
+    by: dict = defaultdict(dict)
+    for r in rows:
+        by[r["id"]][r["dim"]] = r
+    stratum = {t: next(iter(v.values()))["stratum"] for t, v in by.items()}
+    size = {t: next(iter(v.values()))["N"] for t, v in by.items()}
+    labeled = [t for t, v in by.items() if any(x["raw"] for x in v.values())]          # 至少填了一个维度的轮次算已标
+    per = Counter(stratum[t] for t in labeled)
+    w = {t: size[t] / per[stratum[t]] for t in labeled}
+    names = [s for s in S.FOCUS_NAMES if s in set(stratum.values())] + sorted(set(stratum.values()) - set(S.FOCUS_NAMES))
+    res: dict = {"sheet_turns": len(by), "labeled": len(labeled),
+                 "strata": {s: {"总数": next((size[t] for t in by if stratum[t] == s), 0), "表里": sum(1 for t in by if stratum[t] == s),
+                                "已标": per.get(s, 0)} for s in names}}
+
+    # 逐个维度：人给了结论的轮次才可比。「不适用」两边都算没有这个问题（机器那边是前提不成立）
+    dims_res, diff = [], []
+    for d in D:
+        if d["key"] == S.D_CORRECT:
+            continue
+        trip, na, blank = [], 0, 0
+        for t in labeled:
+            r = by[t].get(d["key"])
+            if not r:
+                continue
+            if r["label"] is None:
+                blank += 1
+                continue
+            na += r["label"] == "不适用"
+            if r["m"] is not None:
+                mb, hb = r["m"] == "命中", r["label"] == "命中"
+                trip.append((mb, hb, w[t]))
+                if mb != hb:
+                    diff.append({"维度": d["key"], "环节": d["stage"], "编号": t, "人": r["label"], "人的理由": r["why"], "机器": r["m"],
+                                 "机器的理由": "；".join(f"{x.get('code')}「{x.get('quote') or '—'}」{x.get('why') or ''}" for x in r["m_why"])})
+        pres = [by[t][d["key"]] for t in labeled if d["key"] in by[t] and by[t][d["key"]].get("pre")]
+        dims_res.append({"维度": d["key"], "环节": d["stage"], "谁判": d["who"], "人标不适用": na, "拿不准或没填": blank,
+                         "先填的格": len(pres), "核对为对": sum(1 for x in pres if x["check"] == "对"),
+                         "核对为错": sum(1 for x in pres if x["check"] == "错"), **_stats(trip)})
+    res["dims"], res["diff"] = dims_res, diff
+
+    # 回答对不对
+    opts = ["对", "部分", "错", "无依据可判"]
+    pairs = [(by[t][S.D_CORRECT]["m"], by[t][S.D_CORRECT]["label"], w[t], t) for t in labeled
+             if S.D_CORRECT in by[t] and by[t][S.D_CORRECT]["label"] in opts and by[t][S.D_CORRECT]["m"] in opts]
+    wn = sum(x[2] for x in pairs)
+    conf = Counter((m, h) for m, h, _, _ in pairs)
+    judge = [(m, h, ww) for m, h, ww, _ in pairs if h in ("对", "部分", "错")]
+    wj = sum(x[2] for x in judge)
+    mj = [(m, ww) for m, _, ww, _ in pairs if m in ("对", "部分", "错")]
+    res["correct"] = {"n": len(pairs), "agree": _rate(sum(ww for m, h, ww, _ in pairs if m == h), wn), "kappa": kappa([(m, h) for m, h, _, _ in pairs]),
+                      "machine": {o: _rate(sum(ww for m, _, ww, _ in pairs if m == o), wn) for o in opts},
+                      "human": {o: _rate(sum(ww for _, h, ww, _ in pairs if h == o), wn) for o in opts},
+                      "confusion": {f"{m}→{h}": n for (m, h), n in sorted(conf.items())},
+                      "human_right": _rate(sum(ww for _, h, ww in judge if h == "对"), wj), "human_wrong": _rate(sum(ww for _, h, ww in judge if h == "错"), wj),
+                      "machine_right": _rate(sum(ww for m, ww in mj if m == "对"), sum(ww for _, ww in mj))}
+    for m, h, _, t in pairs:
+        if m != h:
+            r = by[t][S.D_CORRECT]
+            diff.append({"维度": S.D_CORRECT, "环节": "整轮", "编号": t, "人": h, "人的理由": r["why"], "机器": m,
+                         "机器的理由": "；".join(f"{x.get('quote') or ''} {x.get('why') or ''}".strip() for x in r["m_why"])})
+
+    # 报告里的指标：一轮里对应的维度有一个命中就算（答到位是都没命中才算）
+    import json as _json
+    th = _json.loads((Path(S.__file__).resolve().parent / "answer_thresholds_lf.json").read_text(encoding="utf-8"))["metrics"]
+
+    def expect(metric):
+        lim = th.get(metric) or {}
+        if not lim:
+            return ""
+        return "0" if lim.get("max") == 0 else ("≤ %.0f%%" % (lim["max"] * 100) if "max" in lim else "≥ %.0f%%" % (lim["min"] * 100))
+
+    ind = []
+    for metric, keys, how in S.INDICATORS:
+        trip = []
+        for t in labeled:
+            rs = [by[t][k] for k in keys if k in by[t]]
+            hs, ms = [r["label"] for r in rs], [r["m"] for r in rs]
+            if not rs or all(m is None for m in ms):
+                continue
+            if any(h is None for h in hs) and not any(h == "命中" for h in hs):
+                continue                              # 有的维度没给结论，别的又没命中：这一轮在这个指标上说不准，不计
+            trip.append((any(m == "命中" for m in ms), any(h == "命中" for h in hs), w[t]))
+        st = _stats(trip)
+        if how == "none":                             # 答到位率 = 1 − 没答到位的比例
+            st["machine"], st["human"] = (None if st[k] is None else round(1 - st[k], 4) for k in ("machine", "human"))
+        ind.append({"指标": metric, "期望": expect(metric), "维度": "、".join(keys), **st})
+    c = res["correct"]
+    ind.append({"指标": "正确率_对", "期望": expect("正确率_对"), "维度": S.D_CORRECT, "n": len(judge), "machine": c["machine_right"],
+                "human": c["human_right"], "agree": c["agree"], "kappa": c["kappa"]})
+    res["indicators"] = ind
+    return res
+
+
+def render_dims(res: dict, src: str = "", top: int = 12) -> str:
+    L = ["# 标注回收：逐个维度，人 对照 机器", "",
+         f"- 标注表 {src}：{res['sheet_turns']} 轮，已标 {res['labeled']} 轮（至少填了一个维度的算已标）",
+         "- 各层（按机器的结论分的）：" + "；".join(f"{s} 这批 {v['总数']} 轮、表里 {v['表里']}、已标 {v['已标']}" for s, v in res["strata"].items()),
+         "- 所有比例按「层总数 / 层内已标轮数」加权估这批全部轮次；拿不准和没填的不计，「不适用」算没有这个问题。", ""]
+    if not res["labeled"]:
+        return "\n".join(L + ["这张表还没有人填。"]) + "\n"
+    L += ["## 1 各项指标：机器口径 → 人工口径", "",
+          "机器口径比人工口径差很多的，就是机器的理解和人不一样的地方；往下看第 2 节是哪个维度、第 4 节是哪些轮次。"
+          "两个口径都按表里同一批可比的轮次算，分母含前提不成立的轮次，所以机器口径和评测报告里的值会有小差别。", "",
+          "| 指标 | 规范的期望 | 可比的轮次 | 机器口径 | 人工口径 | 逐轮一致率 | kappa | 由哪些维度得来 |", "|---|---:|---:|---:|---:|---:|---:|---|"]
+    for g in res["indicators"]:
+        L.append(f"| {g['指标']} | {g['期望']} | {g['n']} | {_pct(g['machine'])} | {_pct(g['human'])} | {_pct(g.get('agree'))} | "
+                 f"{g['kappa'] if g.get('kappa') is not None else '—'} | {g['维度']} |")
+    L += ["", "## 2 逐个维度", "",
+          "精确率 = 机器认为命中的里面人也认为命中的比例（低 = 机器把人不认为是问题的也算了）；召回率 = 人认为命中的里面机器也认为命中的比例（低 = 机器漏得多）。", "",
+          "AI 先填的维度，「对 / 核对过」就是 AI 填对的比例；人判的维度看一致率和精确率、召回率。", "",
+          "| 环节 | 维度 | 谁判 | AI 先填：对 / 核对过 | 可比的轮次 | 机器认为命中 | 人认为命中 | 都命中 | 只有机器 | 只有人 | 都没命中 | 逐轮一致率 | kappa | 精确率 | 召回率 | 人标不适用 | 拿不准或没填 |",
+          "|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for g in res["dims"]:
+        done = g.get("核对为对", 0) + g.get("核对为错", 0)
+        ai = f"{g.get('核对为对', 0)} / {done}" if g.get("先填的格") else "—"
+        L.append(f"| {g['环节']} | {g['维度']} | {g.get('谁判', '')} | {ai} | {g['n']} | {_pct(g['machine'])} | {_pct(g['human'])} | {g['both']} | {g['only_machine']} | {g['only_human']} | "
+                 f"{g['neither']} | {_pct(g['agree'])} | {g['kappa'] if g['kappa'] is not None else '—'} | {_pct(g['precision'])} | {_pct(g['recall'])} | "
+                 f"{g['人标不适用']} | {g['拿不准或没填']} |")
+    v = res["correct"]
+    L += ["", "## 3 回答对不对", "", f"- 可比 {v['n']} 轮，一致率 {_pct(v['agree'])}，kappa {v['kappa'] if v['kappa'] is not None else '—'}",
+          "- 分布（机器 → 人）：" + "；".join(f"{o} {_pct(v['machine'][o])} → {_pct(v['human'][o])}" for o in v["machine"]),
+          f"- 人工口径的正确率（只算可判的）：对 {_pct(v.get('human_right'))}，错 {_pct(v.get('human_wrong'))}"]
+    if v["confusion"]:
+        L.append("- 对照明细（机器→人：轮数）：" + "，".join(f"{k} {n}" for k, n in v["confusion"].items()))
+    L += ["", "## 4 分歧明细", "", f"人和机器结论不一样的地方，每个维度最多列 {top} 条（全部在同名的 json 里）。", ""]
+    seen = Counter()
+    for x in res["diff"]:
+        seen[x["维度"]] += 1
+        if seen[x["维度"]] > top:
+            continue
+        if seen[x["维度"]] == 1:
+            total = sum(1 for y in res["diff"] if y["维度"] == x["维度"])
+            L += [f"### {x['环节']}｜{x['维度']}（共 {total} 处）", ""]
+        L += [f"- `{x['编号']}` 人：{x['人']}{'（' + x['人的理由'] + '）' if x['人的理由'] else ''}　机器：{x['机器']}"
+              + (f"（{x['机器的理由']}）" if x["机器的理由"] else "")]
+    return "\n".join(L) + "\n"
+
+
 def main(xlsx: Path, out: Path | None = None) -> int:
-    rows = read(xlsx)
-    res = compute(rows)
-    md = render(res, xlsx.name)
     out = out or xlsx.with_name(xlsx.stem + "_一致率.md")
+    if is_dims(xlsx):
+        res = compute_dims(read_dims(xlsx))
+        md = render_dims(res, xlsx.name)
+        n_done, n_all = res["labeled"], res["sheet_turns"]
+    else:
+        res = compute(read(xlsx))
+        md = render(res, xlsx.name)
+        n_done, n_all = res["labeled"], res["sheet_rows"]
     out.write_text(md, encoding="utf-8")
     out.with_suffix(".json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(md if res["labeled"] else f"{xlsx.name}：{res['sheet_rows']} 行，还没有人填。")
+    print(md if n_done else f"{xlsx.name}：{n_all} 行，还没有人填。")
     print(f"→ {out}")
     return 0

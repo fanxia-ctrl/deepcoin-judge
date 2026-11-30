@@ -3,22 +3,22 @@
 """分环节判定：规划 / 资料 / 终答 / 整轮归因。
 
 这个语音客服一轮分三步：① 规划（模型判断要查什么）→ ② 预先查资料（代码去查）→ ③ 作答（模型看着资料回答）。
-现有 14 条判据（rubric.py）只判第 ③ 步的回答；这里补上其余的，并把出错归到某一步：
+现有判据（rubric.py，lf 流程用 answer_dims.lf_themes() 裁过、改写过的那部分）只判第 ③ 步的回答；
+这里补上其余的，并把出错归到某一步。维度清单和谁说了算见 answer_dims.py（v3）。
 
   环节    维度                      怎么判
-  规划    P1 该查的查了             模型（neg_6_1）
-          P2 检索句对题             模型（neg_6_2）
-          P3 不该查的没查           模型（neg_6_3）
-  资料    M1 要查的数据取到了       规则（lf_source.data_status）
-          M2 知识够答               模型（neg_7_1）
-  终答    现有 14 条                pipeline.judge_turn（不动）
-          A6 适合在电话里说         规则（句数按档位、语言一致）+ 模型（neg_8_1 念出来是否自然）
-          A7 多轮衔接               模型（neg_8_2）
+  规划    该查的没查                模型（neg_6_1）；规划要求查了账户数据就不算（answer_dims.enforce_queried）
+          检索句不对题              模型（neg_6_2）
+  资料    要查的数据取到了          规则（lf_source.data_status）
+          知识库没召回              规则（answer_dims.kb_empty）
+          知识库召回错              模型综合判定 kb_recall
+  终答    裁过的现有判据            pipeline.judge_turn
+          不适合在电话里说          规则（句数按档位、语言一致）+ 模型（neg_8_1 念出来是否自然）
   整轮    结论与归因                规则（attribute）
 
-模型判的 6 条用一次调用，输出格式和现有 judge 一样（verdicts: code / hit / applies / quote / why），
-缓存、mock 客户端都能直接用。解析用本文件的 parse_verdicts：pipeline.parse_verdicts 只认 rubric.py 里的 14 条，
-这 6 条不在那张表里。
+模型判的 3 条用一次调用，输出格式和现有 judge 一样（verdicts: code / hit / applies / quote / why），
+缓存、mock 客户端都能直接用。解析用本文件的 parse_verdicts：pipeline.parse_verdicts 只认 rubric.py 里的判据。
+v3 去掉了不该查的查了（neg_6_3）、知识不够答（neg_7_1）、多轮衔接不好（neg_8_2）。
 """
 from __future__ import annotations
 
@@ -27,7 +27,11 @@ import re
 from dataclasses import dataclass
 
 DEPTH_SENTENCES = {"one_line": 1, "brief": 2, "detailed": 4}     # 引擎给每个档位定的句数上限
+# 引擎让回答开头的接话自成一句：应一声（好的、明白、对）、说查的动作（帮您查了、查到了、看了下）后面写句号、不超过五个字，
+# 为的是语音合成在这里停一下（filler_service/config.py 的 FILLER_LEAD_PERIOD）。档位的句数说的是后面的正文，这半句不算。
+LEAD_MAX_CHARS = 5
 _SENT = re.compile(r"[。！？!?；;]+")
+_LEAD_PUNCT = re.compile(r"[\s，,、：:…—\-\"“”「」]")
 _CJK = re.compile(r"[一-鿿]")
 _LATIN = re.compile(r"[A-Za-z]")
 
@@ -44,29 +48,17 @@ class Dim:
 
 DIMS: tuple[Dim, ...] = (
     Dim("neg_6_1", "规划", "该查的查了", "该查的没查",
-        "客户这句话问到他本人的账户、订单、持仓、资金、返佣这类数据，要查了才能答，但<规划结果>里没有要求查对应的数据"
-        "（一项都没查，或者查的不是他问的那一项）。只看规划有没有要求查：规划已经要求查了对应的数据，只是查回来没有记录、"
-        "或者回答没有用上，都不算这条——那是资料或回答的事。",
-        "客户这句话需要他本人的账户数据才能答"),
+        "客户这句话问到他本人的账户、订单、持仓、资金、返佣这类数据，要查了才能答，但<规划结果>里一项账户数据都没要求查。"
+        "规划要求查了账户数据就不算这条，不管查的是哪一项、查回来有没有记录、回答有没有用上。",
+        "客户这句话需要他本人的账户数据才能答，且<规划结果>的 tool_intents 是空的"),
     Dim("neg_6_2", "规划", "检索句对题", "检索句不对题",
         "<规划结果>里的知识库检索句和客户这句话问的事对不上：问 A 查了 B、丢了关键的限定词、把「它」「这个」指的东西解错了。"
-        "只是换了说法、补全了省略而意思一致的，不算。",
+        "写了几条检索句的，有一条对不上就算。只是换了说法、补全了省略而意思一致的，不算。",
         "规划写了知识库检索句，且客户这句话有具体要问的事（不是应声、道谢、道别）"),
-    Dim("neg_6_3", "规划", "不该查的没查", "不该查的查了",
-        "客户这句话只是应声、道谢、道别、闲聊，或者问的是平台规则而和他本人的数据无关，<规划结果>却要求查账户数据。",
-        "规划这一轮要求查了账户数据"),
-    Dim("neg_7_1", "资料", "知识够答", "知识不够答",
-        "这一轮要用到平台知识（规则、费率、限额、操作方法等）才能答，但<预先查到的资料>里的知识没有包含回答所需的内容。"
-        "资料里有、只是回答没用上的，不算。",
-        "客户这句话需要平台知识才能答"),
     Dim("neg_8_1", "终答", "适合在电话里说", "不适合在电话里说",
         "回答是要念给客户听的。命中的情形：念编号、列表、标题或括号里的标注；带网址、代码、公式；一口气堆很多数字；"
         "整段书面语、像在念说明书。只是内容对不对、全不全的问题，不归这条。",
         "这一轮有回答"),
-    Dim("neg_8_2", "终答", "多轮衔接", "多轮衔接不好",
-        "结合<此前对话>：把前面已经告诉过客户的内容原样或换个说法又讲了一遍；或者客户在追问、补充、纠正，回答却没有回应他这句新说的东西；"
-        "或者上一轮回答被打断（末尾带「说到这里被用户打断」这类标记），这一轮没有接住。",
-        "这一轮之前有对话"),
 )
 CODES = [d.code for d in DIMS]
 DIM_BY_CODE = {d.code: d for d in DIMS}
@@ -158,7 +150,7 @@ def _norm(v: dict) -> dict | None:
 
 
 def parse_verdicts(raw: str) -> tuple[list[dict], str]:
-    """→ (verdicts, err)，err 为空 = 6 条齐全。容错和 pipeline.parse_verdicts 一样：
+    """→ (verdicts, err)，err 为空 = 判据齐全。容错和 pipeline.parse_verdicts 一样：
     整体 JSON 坏了（多半是被截断）就逐个对象救，能救几条算几条，err 里写明缺哪几条，由调用方决定重试还是接受。"""
     txt = _clean(raw)
     if not txt:
@@ -242,21 +234,38 @@ def sentences(answer: str) -> list[str]:
     return [x for x in _SENT.split(answer or "") if len(x.strip()) >= 2]
 
 
+def split_lead(answer: str) -> tuple[str, str]:
+    """（开头接话, 正文）。开头接话 = 最前面那半句：以句号结束、不超过五个字、后面还有正文；不是这种开头就返回 ("", 原文)。
+    只看形状不看词：哪些话算接话引擎交给模型分，这里和它的写法一致——五个字以内加句号。"""
+    s = answer or ""
+    m = _SENT.search(s)
+    if not m or not m.group(0).startswith("。"):
+        return "", s
+    head, rest = s[:m.start()], s[m.end():]
+    if 0 < len(_LEAD_PUNCT.sub("", head)) <= LEAD_MAX_CHARS and len(rest.strip()) >= 2:
+        return head.strip(), rest
+    return "", s
+
+
 def rule_checks(turn: dict) -> list[dict]:
     """规则能算的维度。返回 [{code, stage, name, applies, hit, why}]。"""
     out = []
     ds = turn.get("data_status") or {}
     out.append({"code": "rule_data", "stage": "资料", "name": "要查的数据取到了",
                 "applies": bool(ds.get("applies")), "hit": ds.get("ok") is False, "why": ds.get("why") or ""})
+    from answer_dims import kb_empty
+    out.append(kb_empty(turn))
     answer = turn.get("voice") or ""
     out.append({"code": "rule_empty", "stage": "终答", "name": "有回答",
                 "applies": True, "hit": not answer.strip(), "why": "回答为空" if not answer.strip() else ""})
     depth = turn.get("answer_depth")
-    n = len(sentences(answer))
+    lead, body = split_lead(answer)
+    n = len(sentences(body))
     lim = DEPTH_SENTENCES.get(depth)
     out.append({"code": "rule_length", "stage": "终答", "name": "长度符合档位",
                 "applies": bool(answer.strip() and lim), "hit": bool(answer.strip() and lim and n > lim),
-                "why": f"档位 {depth} 最多 {lim} 句，实际 {n} 句" if lim else "这一轮没有档位记录"})
+                "why": (f"档位 {depth} 最多 {lim} 句，实际 {n} 句" + (f"（开头的「{lead}。」是接话，不算）" if lead else ""))
+                if lim else "这一轮没有档位记录"})
     lang = (turn.get("reply_language") or "").lower()
     cjk, lat = len(_CJK.findall(answer)), len(_LATIN.findall(answer))
     actual = "zh" if cjk >= max(4, lat // 4) else ("en" if lat >= 8 else "")
@@ -277,13 +286,14 @@ def attribute(turn: dict, base: dict, stage_verdicts: list[dict], rules: list[di
             hits[d.stage].append(d.bad)
     for r in rules:
         if r["hit"]:
-            hits[r["stage"]].append({"rule_data": "要查的数据没取到", "rule_empty": "回答为空",
+            hits[r["stage"]].append({"rule_data": "要查的数据没取到", "rule_kb_empty": "知识库没召回", "rule_empty": "回答为空",
                                      "rule_length": "长度超出档位", "rule_language": "回答语言不一致"}[r["code"]])
     old = [v.get("code") for v in base.get("verdicts") or [] if v.get("hit") is True]
     old_bad = base.get("verdict") in ("需修改", "不可上线")
     if old_bad:
-        from rubric import TIP_BY_CODE          # 现有 14 条判据的名字
-        named = [TIP_BY_CODE[c].name if c in TIP_BY_CODE else str(c) for c in old]
+        from answer_dims import lf_themes      # lf 流程里判据的名字（neg_1_1 改叫「不是按知识库答的」）
+        names = {t.code: t.name for th in lf_themes() for t in th.tips}
+        named = [names.get(c, str(c)) for c in old]
         named += [str(d.get("name")) for d in base.get("rule_detail") or [] if d.get("name")]
         hits["终答"] += list(dict.fromkeys(named)) or ["现有判定结论为" + str(base.get("verdict"))]
     incomplete = bool(base.get("groups_failed")) or base.get("verdict") == "判定不完整" \
