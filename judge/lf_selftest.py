@@ -165,6 +165,18 @@ def main() -> int:
     ck("数据没取到 → 资料", prim["帮我查一下我的资金余额。"] == "资料", prim["帮我查一下我的资金余额。"])
     v61 = next(x for x in r["帮我查一下我的资金余额。"]["stage_verdicts"] if x["code"] == "neg_6_1")
     ck("规划要求查了账户数据，「该查的没查」按口径不算", v61["hit"] is False and "按口径不算" in v61["why"], str(v61))
+    import answer_dims
+    web = {"query": "我的持仓怎么没了？", "plan": {"tool_intents": ["search_web", "query_announcements"]}}
+    vw = [{"code": "neg_6_1", "applies": True, "hit": True, "quote": "", "why": "问持仓却只联网搜索、查公告"}]
+    answer_dims.enforce_queried(web, vw)
+    d61 = next(d for d in answer_dims.DIMS if d.codes == ("neg_6_1",))
+    _, up_w = stages.build_prompt(dict(web, history=[], prefetch=[]))
+    ck("规划只有联网搜索 / 查公告：不算查了账户，「该查的没查」照判、不先填",
+       answer_dims.account_intents(web) == [] and vw[0]["hit"] is True
+       and answer_dims.machine(d61, {"stage_verdicts": vw}, web)[0] == "命中" and not answer_dims.prefilled(d61, web)
+       and '"要查的账户数据": []' in up_w and "search_web" in up_w, up_w[-400:])
+    mix = {"plan": {"tool_intents": ["search_web", "query_swap_positions"]}}
+    ck("联网搜索加持仓：算查了账户", answer_dims.account_intents(mix) == ["query_swap_positions"] and answer_dims.prefilled(d61, mix))
     ck("知识库没召回由规则算：写了检索句、资料里没有知识库内容", "知识库没召回" in r["跟单分润比例是多少？"]["attribution"]["stage_issues"]["资料"]
        and not any(x["hit"] for x in r["好的谢谢。"]["rules"] if x["code"] == "rule_kb_empty"))
     v = next(x for x in r["好的谢谢。"]["stage_verdicts"] if x["code"] == "neg_6_2")
