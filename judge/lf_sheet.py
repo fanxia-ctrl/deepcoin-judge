@@ -370,7 +370,7 @@ def build(turns: list[dict], rows: list[dict], out: Path, *, n_final: int = 45, 
         s = stratum(r)
         ov = r.get("overall") or {}
         mach.append([r.get("case_id"), s, info[s]["总数"], info[s]["抽数"], ov.get("correct"), ov.get("expect"), ov.get("kb_recall"),
-                     (r.get("attribution") or {}).get("primary"), bool((r.get("plan") or {}).get("tool_intents")),
+                     (r.get("attribution") or {}).get("primary"), AD.queried_account(r),
                      json.dumps([v["code"] for v in hs[:n_hit]]), json.dumps([v["code"] for v in hs]), r.get("trace_id")])
 
     n_rows = len(picked) + 1

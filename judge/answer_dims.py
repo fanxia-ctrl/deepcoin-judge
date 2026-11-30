@@ -143,8 +143,15 @@ def kb_empty(turn: dict) -> dict:
                    ("这一轮规划没写检索句，或判为闲聊" if not qs else "")}
 
 
+def account_intents(turn: dict) -> list:
+    """规划要查的账户数据项：tool_intents 里走 lookup_account 的那些。
+    INTENT_TOOL 里的（合约列表、公告、联网搜索、交易所排名）不是客户本人的账户数据，不算。"""
+    from lf_source import INTENT_TOOL
+    return [i for i in (turn.get("plan") or {}).get("tool_intents") or [] if i not in INTENT_TOOL]
+
+
 def queried_account(turn: dict) -> bool:
-    return bool((turn.get("plan") or {}).get("tool_intents"))
+    return bool(account_intents(turn))
 
 
 def enforce_queried(turn: dict, verdicts: list[dict]) -> None:
@@ -177,7 +184,7 @@ def machine(d: AD, row: dict, turn: dict | None = None) -> tuple:
             return None, []
         return ("命中" if r["hit"] else ("没命中" if r["applies"] else "不适用")), [{"code": "规则", "quote": "", "why": r["why"]}]
     if d.codes == ("neg_6_1",) and turn is not None and queried_account(turn):
-        intents = "、".join((turn.get("plan") or {}).get("tool_intents") or [])
+        intents = "、".join(account_intents(turn))
         return "没命中", [{"code": "规则", "quote": "", "why": f"规划要求查了账户数据（{intents}）"}]
     vs = [v for v in ((row.get("base") or {}).get("verdicts") or []) + (row.get("stage_verdicts") or [])
           if v.get("code") in d.codes and v.get("hit") is not None]

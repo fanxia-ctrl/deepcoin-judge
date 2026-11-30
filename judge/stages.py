@@ -50,7 +50,7 @@ DIMS: tuple[Dim, ...] = (
     Dim("neg_6_1", "规划", "该查的查了", "该查的没查",
         "客户这句话问到他本人的账户、订单、持仓、资金、返佣这类数据，要查了才能答，但<规划结果>里一项账户数据都没要求查。"
         "规划要求查了账户数据就不算这条，不管查的是哪一项、查回来有没有记录、回答有没有用上。",
-        "客户这句话需要他本人的账户数据才能答，且<规划结果>的 tool_intents 是空的"),
+        "客户这句话需要他本人的账户数据才能答，且<规划结果>里「要查的账户数据」是空的"),
     Dim("neg_6_2", "规划", "检索句对题", "检索句不对题",
         "<规划结果>里的知识库检索句和客户这句话问的事对不上：问 A 查了 B、丢了关键的限定词、把「它」「这个」指的东西解错了。"
         "写了几条检索句的，有一条对不上就算。只是换了说法、补全了省略而意思一致的，不算。",
@@ -77,7 +77,8 @@ SYSTEM = """你在评估一个加密货币交易所的**电话语音客服**的�
 - 每条判据都有「前提」：先判前提成不成立（applies）。前提不成立时 hit 必须是 false。
 - 命中要能指出依据：quote 填最短的一段原文（来自回答、规划结果或资料），引不出来就判不命中。
 - 判据之间互不影响，逐条独立判；拿不准就判不命中，并在 why 里写明为什么拿不准。
-- <规划结果>里的 tool_intents 是要查的账户数据项（query_ 开头的英文名，按字面理解，如 query_swap_positions = 查合约持仓）。
+- <规划结果>里「要查的账户数据」是客户本人的账户数据项（query_ 开头的英文名，按字面理解，如 query_swap_positions = 查合约持仓）；
+  「要查的其他数据」是合约列表、公告、联网搜索、交易所排名这类，不是客户本人的账户数据。
 - <本轮信息>是系统在提示词里直接给规划和作答模型的：当前时间、客户用的端、客户页面上现在的设置、这位客户之前通话的记忆。
   模型看得到，回答用到里面的内容算有依据；客户问的是页面上的设置（杠杆倍数、全仓逐仓、持仓模式这类）时，页面信息里有就不需要再查账户数据。
 
@@ -115,7 +116,10 @@ def build_prompt(turn: dict, evidence_chars: int = 12000) -> tuple[str, str]:
     u.append("<此前对话>\n" + ("\n".join(f"客户：{h.get('q', '')}\n客服：{h.get('a', '')}" for h in hist) if hist else "（这是这通电话的第一轮）")
              + "\n</此前对话>")
     u.append(f"<客户这句话>\n{turn.get('query') or ''}\n</客户这句话>")
-    u.append("<规划结果>\n" + json.dumps({"动作": plan.get("action"), "要查的账户数据（tool_intents）": plan.get("tool_intents") or [],
+    from answer_dims import account_intents
+    acc = account_intents(turn)
+    u.append("<规划结果>\n" + json.dumps({"动作": plan.get("action"), "要查的账户数据": acc,
+                                      "要查的其他数据": [i for i in plan.get("tool_intents") or [] if i not in acc],
                                       "知识库检索句": plan.get("retrieval_queries") or [], "要不要页面指引": plan.get("guidance_required")},
                                      ensure_ascii=False) + "\n</规划结果>")
     u.append("<预先查到的资料>\n" + (ev or "（这一轮没有查到任何资料）")
