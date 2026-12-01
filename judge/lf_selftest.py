@@ -58,6 +58,9 @@ class Scripted:
 
     def complete(self, system: str, user: str, **kw):
         self.calls += 1
+        if "你在复核一条判定" in system:              # 「不是按知识库答的」命中后的复核：脚本一律维持原判
+            self.verify = getattr(self, "verify", 0) + 1
+            return json.dumps({"keep": True, "case": 0, "why": "脚本"}), Usage(len(system) + len(user), 30)
         codes = list(dict.fromkeys(re.findall(r"`(neg_\d_\d)`", system)))
         spec = next((v for k, v in SCRIPT.items() if f"\n{k}\n" in user), {})
         hit, na = spec.get("hit", {}), spec.get("na", ())
@@ -153,6 +156,23 @@ def main() -> int:
           {"code": "neg_1_1", "hit": True, "why": "知识库说没有转人工入口，回答引导去专属群聊找人工"}]
     ck("v4：查不到时的推断、引导找人工不算「不是按知识库答的」；写明和资料相反的保留",
        ADm.relax_fact(fv) == 2 and [v["hit"] for v in fv] == [False, True, False], json.dumps(fv, ensure_ascii=False))
+    fv2 = [{"code": "neg_1_1", "hit": True, "quote": "自动划转还没开通", "why": "工具返回未开启，回答与之一致，但知识库说平台已统一开启"},
+           {"code": "neg_1_1", "hit": True, "quote": "还有四百九十多万 U", "why": "可用余额报成四百九十多万U，与工具返回的4,962,278.26不符，数值说错"},
+           {"code": "neg_1_1", "hit": True, "quote": "", "why": "客户问账户有多少钱，回答只报U本位合约账户，未提现货余额"},
+           {"code": "neg_1_1", "hit": True, "quote": "", "why": "工具显示那笔仍为冻结中，回答却说早已解冻，与数据相反"},
+           {"code": "neg_1_1", "hit": True, "quote": "", "why": "资料中门槛针对子账户划转，回答将其说成跟单金额门槛，且未提登录步骤"}]
+    ck("v4.2：照账户数据说 / 约数 / 只是不全不算编造；和客户本人数据相反、张冠李戴的保留",
+       ADm.relax_fact(fv2, "可用 4962278.26 USDT") == 3 and [v["hit"] for v in fv2] == [False, False, False, True, True],
+       json.dumps(fv2, ensure_ascii=False))
+    class _VF:
+        def complete(self, system, user, **kw):
+            return '{"keep": false, "case": 1, "why": "照账户数据说"}', Usage(1, 1)
+    _b = {"verdicts": [{"code": "neg_1_1", "hit": True, "quote": "自动划转没开", "why": "与知识库相反"}], "rule_detail": []}
+    _vs = lf_pipeline.verify_fact(_VF(), {"case_id": "t:01", "query": "q", "voice": "a"}, _b, lf_pipeline.Cache(None))
+    ck("v4.2：「不是按知识库答的」命中后复核，不成立的翻回并重算", _b["verdicts"][0]["hit"] is False
+       and _b["verdicts"][0]["verify"]["case"] == 1 and _vs["llm_calls"] == 1, json.dumps(_b, ensure_ascii=False)[:300])
+    ck("v4.2：该查没查的提示里给了可查的账户数据项", "<可查的账户数据项>" in stages.build_prompt({"plan": {}, "query": "x"})[1]
+       and "工单进度" in stages.DIM_BY_CODE["neg_6_1"].desc)
     o1 = {"use": "知识库中关于转人工的问答", "expect": "没有转人工入口", "correct": "错"}
     o2 = {"use": "充值记录", "expect": "无记录", "correct": "错"}
     ck("v4：引导找人工的回答按标注口径算对，别的错不动",
@@ -169,7 +189,7 @@ def main() -> int:
     rows, summary, res = lf_pipeline.run(turns, client, tmp / "out", info=info, workers=2, progress=lambda *_: None)
     r = {x["query"]: x for x in rows}
     prim = {q: x["attribution"]["primary"] for q, x in r.items()}
-    ck("先探一次；每轮两次调用，空答只判规划和资料，被顶掉的不判", client.calls == 1 + 8 * 2 + 1, f"{client.calls} 次")
+    ck("先探一次；每轮两次调用，空答只判规划和资料，被顶掉的不判", client.calls - getattr(client, "verify", 0) == 1 + 8 * 2 + 1, f"{client.calls} 次")
     ck("被顶掉的轮次留一行记录、不归因", r["我想问一下那个合约。"]["attribution"]["primary"] == "不判" and r["我想问一下那个合约。"]["skipped"] != "")
     ck("没问题的轮次主因是「无」", prim["合约手续费怎么收？"] == "无" and r["合约手续费怎么收？"]["attribution"]["usable"])
     ck("规划和终答都有问题 → 主因算规划", prim["我现在持仓亏了多少？"] == "规划", prim["我现在持仓亏了多少？"])
@@ -349,7 +369,7 @@ def main() -> int:
     c3 = Scripted("cut")
     rows3, s3, res3 = lf_pipeline.run(turns, c3, tmp / "out3", info=info, workers=2, retries=1, progress=lambda *_: None)
     v = next(x for x in rows3[0]["stage_verdicts"] if x["code"] == stages.CODES[-1])
-    ck("截断时重试一次，仍缺的那条记未判", c3.calls == 1 + 8 * 1 + 9 * 2 and v["hit"] is None and rows3[0]["stage_error"] != "",
+    ck("截断时重试一次，仍缺的那条记未判", c3.calls - getattr(c3, "verify", 0) == 1 + 8 * 1 + 9 * 2 and v["hit"] is None and rows3[0]["stage_error"] != "",
        f"{c3.calls} 次 {v}")
     ck("有未判的轮次不算「没问题」", s3["usable"] == 0 and rows3[0]["attribution"]["primary"] == "未判", str(s3["usable"]))
 

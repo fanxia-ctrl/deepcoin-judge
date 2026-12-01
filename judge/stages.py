@@ -49,7 +49,9 @@ class Dim:
 DIMS: tuple[Dim, ...] = (
     Dim("neg_6_1", "规划", "该查的查了", "该查的没查",
         "客户这句话问到他本人的账户、订单、持仓、资金、返佣这类数据，要查了才能答，但<规划结果>里一项账户数据都没要求查。"
-        "规划要求查了账户数据就不算这条，不管查的是哪一项、查回来有没有记录、回答有没有用上。",
+        "规划要求查了账户数据就不算这条，不管查的是哪一项、查回来有没有记录、回答有没有用上。"
+        "客服系统能查的账户数据只有<可查的账户数据项>里那些；客户问的东西（如工单进度、团队 / 下级业绩、邮箱手机能不能登录）"
+        "在里面没有对应项的，规划没得查，不算这条。",
         "客户这句话需要他本人的账户数据才能答，且<规划结果>里「要查的账户数据」是空的"),
     Dim("neg_6_2", "规划", "检索句对题", "检索句不对题",
         "<规划结果>里的知识库检索句和客户这句话问的事对不上：问 A 查了 B、丢了关键的限定词、把「它」「这个」指的东西解错了。"
@@ -116,6 +118,20 @@ SYSTEM = """你在评估一个加密货币交易所的**电话语音客服**的�
 """
 
 
+# 语音客服规划能要求查的客户本人账户数据项（lookup_account 的 intents；从 2026-12 测试环境 trace 里规划实际可选的项整理，
+# 不含合约列表 / 公告 / 联网搜索 / 交易所排名）。判「该查的没查」时给模型看：这里没有对应项的，规划没得查，不算没查。
+ACCOUNT_QUERYABLE = (
+    "query_account_balance", "query_asset_account_balance", "query_swap_positions", "query_swap_positions_u", "query_swap_positions_coin",
+    "query_liquidation_price", "query_liquidation_history", "query_trade_finish_orders", "query_spot_finish_orders",
+    "query_pending_trigger_orders", "query_swap_trigger_orders", "query_uswap_transaction_record", "query_swap_transaction_record",
+    "query_swap_fee_rate", "query_swap_fee_rate_maker", "query_swap_fee_rate_taker", "query_swap_instruments",
+    "query_deposit_record", "query_withdrawal_record", "query_withdrawal_available", "query_withdrawal_limit",
+    "query_withdrawal_security", "query_withdrawal_status", "query_copytrade_current", "query_leadtrade",
+    "query_rebate_flow", "query_parent_binding", "verify_child_binding", "query_bonus_activities", "query_bonus_claim_records",
+    "query_bonus_flow_records", "query_bonus_usage", "query_kyc_info", "query_ai_kyc_info", "query_user_detail", "query_scope",
+)
+
+
 def build_prompt(turn: dict, evidence_chars: int = 12000) -> tuple[str, str]:
     lines = [SYSTEM, "## 判据"]
     for d in DIMS:
@@ -142,6 +158,8 @@ def build_prompt(turn: dict, evidence_chars: int = 12000) -> tuple[str, str]:
                                       "要查的其他数据": [i for i in plan.get("tool_intents") or [] if i not in acc],
                                       "知识库检索句": plan.get("retrieval_queries") or [], "要不要页面指引": plan.get("guidance_required")},
                                      ensure_ascii=False) + "\n</规划结果>")
+    if "neg_6_1" in CODES:
+        u.append("<可查的账户数据项>\n" + "、".join(ACCOUNT_QUERYABLE) + "\n</可查的账户数据项>")
     u.append("<预先查到的资料>\n" + (ev or "（这一轮没有查到任何资料）")
              + (f"\n\n（数据是否取到：{ds.get('why')}）" if ds.get("applies") else "") + "\n</预先查到的资料>")
     u.append("<本轮信息>\n" + ((turn.get("turn_context") or "").strip() or "（没有）") + "\n</本轮信息>")
