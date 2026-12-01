@@ -158,7 +158,9 @@ def main() -> int:
     ck("v4：引导找人工的回答按标注口径算对，别的错不动",
        ADm.relax_correct({"voice": "您可以在专属群聊里找人工客服"}, o1) and o1["correct"] == "对"
        and not ADm.relax_correct({"voice": "您可以在专属群聊里找人工客服"}, o2) and o2["correct"] == "错")
-    ck("v4：不适合在电话里说已去掉", "neg_8_1" not in stages.CODES and "不适合在电话里说" not in ADm.BY_KEY)
+    ck("v4：不适合在电话里说默认不判、不进标注表；定义留着能打开（文字客服用）",
+       "neg_8_1" not in stages.CODES and "不适合在电话里说" not in ADm.BY_KEY and "neg_8_1" in stages.DIM_BY_CODE
+       and "neg_8_1" not in stages.build_prompt({"query": "x", "voice": "y"})[0])
     ov = stages.parse_overall('{"use":"a","expect":"b","correct":"大概对","kb_recall":"误召回","verdicts":[]}')
     ck("综合判定只认规定的取值", ov["correct"] is None and ov["kb_recall"] == "误召回", str(ov))
 

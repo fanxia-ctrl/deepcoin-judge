@@ -18,7 +18,7 @@
 
 模型判的 2 条用一次调用，输出格式和现有 judge 一样（verdicts: code / hit / applies / quote / why），
 缓存、mock 客户端都能直接用。解析用本文件的 parse_verdicts：pipeline.parse_verdicts 只认 rubric.py 里的判据。
-v3 去掉了不该查的查了（neg_6_3）、知识不够答（neg_7_1）、多轮衔接不好（neg_8_2）；v4 去掉了不适合在电话里说（neg_8_1，标注人的口径：都可以在电话里说）。
+v3 去掉了不该查的查了（neg_6_3）、知识不够答（neg_7_1）、多轮衔接不好（neg_8_2）；v4 起不适合在电话里说（neg_8_1）默认不判（标注人的口径：都可以在电话里说），定义留着给文字客服用（enable）。
 """
 from __future__ import annotations
 
@@ -58,8 +58,24 @@ DIMS: tuple[Dim, ...] = (
         "只是换了说法、补全了省略而意思一致的，不算。",
         "规划写了知识库检索句，且客户这句话有具体要问的事（不是应声、道谢、道别）"),
 )
+# 不适合在电话里说（neg_8_1）：v4 起语音默认不判（标注人口径：都可以在电话里说）。定义留着：
+# Deecy 文字客服把它改成「不适合文字发送」用，调 enable("neg_8_1") 打开。
+OFF_DIMS: tuple[Dim, ...] = (
+    Dim("neg_8_1", "终答", "适合在电话里说", "不适合在电话里说",
+        "回答是要念给客户听的。命中的情形：念编号、列表、标题或括号里的标注；带网址、代码、公式；一口气堆很多数字；"
+        "整段书面语、像在念说明书。只是内容对不对、全不全的问题，不归这条。",
+        "这一轮有回答"),
+)
+DIM_BY_CODE = {d.code: d for d in DIMS + OFF_DIMS}
 CODES = [d.code for d in DIMS]
-DIM_BY_CODE = {d.code: d for d in DIMS}
+
+
+def enable(code: str) -> None:
+    """把默认不判的维度打开（加进 DIMS / CODES，判定提示词和解析都跟着走）。重复调用无副作用。"""
+    global DIMS, CODES
+    if code not in CODES:
+        DIMS = DIMS + (DIM_BY_CODE[code],)
+        CODES = [d.code for d in DIMS]
 
 SYSTEM = """你在评估一个加密货币交易所的**电话语音客服**的一轮对话。
 
@@ -150,7 +166,7 @@ def _clean(raw: str) -> str:
 
 def _norm(v: dict) -> dict | None:
     c = str(v.get("code") or "")
-    if c not in DIM_BY_CODE:
+    if c not in CODES:
         return None
     return {"code": c, "applies": v.get("applies") if v.get("applies") in (True, False) else None,
             "hit": v.get("hit") if v.get("hit") in (True, False) else None,
