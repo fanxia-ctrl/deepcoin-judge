@@ -279,6 +279,16 @@ def main() -> int:
         ck("要不要查账户：人工口径的该查没查率", rv["need"]["n"] == 6 and rv["need"]["该查没查率"] == 0.25 and rv["need"]["不该查却查率"] == 0.0,
            str(rv["need"]))
         ck("回收报告能出", "## 1 逐条判据" in lf_review.render(rv, "标注表.xlsx"))
+        # 发给标注人的那份去掉了「_机器」：不给原表要报清楚，给了 --machine-from 从原表补回
+        bare = tmp / "标注表_无机器页.xlsx"
+        wb2 = openpyxl.load_workbook(xlsx); del wb2["_机器"]; wb2.save(bare)
+        try:
+            lf_review.read(bare); ok_msg = False
+        except SystemExit as e:
+            ok_msg = "--machine-from" in str(e)
+        rv2 = lf_review.compute(lf_review.read(bare, xlsx))
+        ck("旧格式表没有「_机器」页：报 --machine-from，指定原表后结果一样", ok_msg and rv2["labeled"] == rv["labeled"]
+           and rv2["correct"] == rv["correct"])
 
         # 逐维度直接标的表（--focus）：一轮一组行、每个维度一行，表里没有机器的结论；回收时逐个维度对照机器
         fx, finfo = lf_sheet.build_dims(turns, rows, tmp / "标注表_逐维度.xlsx", source="自检", total=200)
