@@ -195,12 +195,18 @@ def enforce_evidence_taken(turn: dict, base: dict) -> bool:
                 v["why"] = ("[本轮有账户工具数据，按判据定义不成立] " + str(v.get("why") or ""))[:300]
                 flipped = True
                 notes.append("neg_3_1（本轮有账户工具数据）")
-    n = answer_dims.relax_fact(base.get("verdicts") or [])
+    ev = " ".join(str(c.get("text") or "") for c in turn.get("prefetch") or [])
+    n = answer_dims.relax_fact(base.get("verdicts") or [], ev)
     if n:
         flipped = True
         notes.append("neg_1_1（理由属标注口径里不算的情形）")
     if not flipped:
         return False
+    _rescore(base, notes)
+    return True
+
+
+def _rescore(base: dict, notes: list) -> None:
     hits = [objective.Hit(d["rule"], d["name"], d["kind"], d["weight"], d["quote"], d["why"]) for d in base.get("rule_detail") or []]
     sc = score(base["verdicts"], hits, undecidable=base.get("undecidable") or [])
     if base.get("groups_failed"):                # 和 pipeline.judge_turn 收尾时同样的两条
@@ -209,7 +215,41 @@ def enforce_evidence_taken(turn: dict, base: dict) -> bool:
         sc["verdict"], sc["reason"], sc["complete"] = "判定不完整", f"{len(base['unjudged'])} 条判据未判", False
     base.update(sc)
     base.setdefault("judge_errors", []).append("按定义翻回：" + "、".join(notes))
-    return True
+
+
+def verify_fact(client, turn: dict, base: dict, cache: Cache) -> dict:
+    """「不是按知识库答的」命中后再复核一次（answer_dims.VERIFY_FACT_SYSTEM）：不成立的翻回、整轮重算。
+    复核调不通 / 解析不了就维持原判。→ 调用统计"""
+    calls = pt = ct = 0
+    flipped = []
+    for v in base.get("verdicts") or []:
+        if v.get("code") != "neg_1_1" or v.get("hit") is not True:
+            continue
+        system, user = answer_dims.verify_fact_prompt(turn, v, EVIDENCE_CHARS)
+        k = Cache.key(str(turn.get("case_id") or ""), "verify_fact", system, user)
+        raw = cache.get(k)
+        if raw is None:
+            try:
+                raw, usage = client.complete(system, user, temperature=0.0)
+                calls += 1
+                pt += getattr(usage, "prompt_tokens", 0) or 0
+                ct += getattr(usage, "completion_tokens", 0) or 0
+            except NotImplementedError:
+                raise
+            except Exception:  # noqa: BLE001  复核调不通就维持原判
+                continue
+        o = answer_dims.parse_verify(raw)
+        if o is None:
+            continue
+        cache.put(k, raw)
+        v["verify"] = {"keep": o["keep"], "case": o.get("case"), "why": str(o.get("why") or "")[:80]}
+        if not o["keep"]:
+            v["hit"] = False
+            v["why"] = (f"[复核不成立（情形 {o.get('case')}）：{str(o.get('why') or '')[:60]}] " + str(v.get("why") or ""))[:300]
+            flipped.append("neg_1_1")
+    if flipped:
+        _rescore(base, ["neg_1_1（复核不成立）"])
+    return {"llm_calls": calls, "prompt_tokens": pt, "completion_tokens": ct}
 
 
 def rules_base(turn: dict) -> dict:
@@ -257,6 +297,9 @@ def judge_one(client, turn: dict, cache: Cache, grps, retries: int = 1, rules_on
         if base.get("fatal"):
             raise NotImplementedError(base["fatal"])
         enforce_evidence_taken(turn, base)
+        vf = verify_fact(client, turn, base, cache)
+        for k_ in ("llm_calls", "prompt_tokens", "completion_tokens"):
+            base[k_] = (base.get(k_) or 0) + vf[k_]
         st = judge_stage(client, turn, cache, retries)
     att = stages.attribute(turn, base, st["verdicts"], rules)
     row = {**{k: turn.get(k) for k in KEEP},

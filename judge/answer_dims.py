@@ -27,6 +27,7 @@ rubric.py 不动（公司插件和老流程还在用那 14 条）；lf 流程发
 """
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, replace
 
@@ -176,23 +177,67 @@ def enforce_queried(turn: dict, verdicts: list[dict]) -> None:
             v["why"] = ("[规划要求查了账户数据，按口径不算] " + str(v.get("why") or ""))[:300]
 
 
-# 「不是按知识库答的」：标注人（v3 那 200 轮）认定不算的几种情形。模型常在理由里自己点出是这类情形却仍判命中，
-# 这里按理由翻回；理由里写了和资料正好相反、数值不符的不动。
-_RELAX = re.compile(r"查不到|没查到|未查询到|未查到|total\s*=\s*0|0\s*条|不能据此|推断|转人工|人工客服|专属群聊|在线客服|"
+# 「不是按知识库答的」：标注人认定不算的几种情形。模型常在理由里自己点出是这类情形却仍判命中，这里按理由翻回。
+# v4.2（36009577 那批 227 轮逐条复核后加）：账户数据优先于知识库、理由自相矛盾、口径冲突、只是不全 / 答偏、取整约数。
+# 只在判完之后按理由翻，不改发给模型的判据：把这些「不算」写进提示词试过，模型连真编造也一起放过（23 条只抓到 7 条）。
+# 弱放宽（v4）：查不到时的推断、估算、常识。理由里写明和资料 / 工具相反的不放宽（该按知识库答却只说查不到，仍算）。
+_RELAX = re.compile(r"查不到|没查到|未查询到|未查到|total\s*=\s*0|0\s*条|不能据此|推断|暗示|只凭|下了?.{0,6}结论|"
                     r"未按(知识库|资料)给|没按(知识库|资料)给|大概|估算|常识")
-_KEEP = re.compile(r"(与|和|跟)(资料|知识库|工具|账户事实|口径)[^，。；]{0,6}(相反|不符|矛盾)|说反|数值不符")
+_KEEP = re.compile(r"(与|和|跟)(资料|知识库|工具|账户事实|口径|数据)[^，。；]{0,6}(相反|不符|矛盾)|说反|数值不符")
+# 强放宽（v4.2）：照账户数据说、口径冲突、理由自认一致、只是不全 / 答偏。只有和客户本人数据正好相反、算错数、编了资料没有的才保留。
+_RELAX2 = re.compile(r"口径冲突|口径不一|说法不一|自相矛盾|不构成|结论方向正确|回答与之一致|与(工具|账户)(返回|数据)?[^，。；]{0,4}一致|"
+                     r"与(资料|知识库)一致|未提|没提|只给|只报|未给|漏了|不完整|答成|与问题不符")
+_KEEP2 = re.compile(r"(与|和|跟)(工具|账户|数据)[^，。；]{0,8}(相反|矛盾)|工具[^，。；]{0,20}却[^，。；]{0,20}(相反|说成|说反)|说反|算成|算错|"
+                    r"编造|编了|无出处|无依据|(将|把)其?[^，。；]{0,10}说成")
+_HUMAN_WHY = re.compile(r"转人工|人工客服|人工入口|专属群聊|在线客服")
+_HUMAN_QUOTE = re.compile(r"人工|在线客服|专属群")
+_NUM_WHY = re.compile(r"数值(说错|不符|有误)|数字(说错|不符)|与工具返回的[0-9,.]+不符")
 
 
-def relax_fact(verdicts: list[dict]) -> int:
-    """→ 翻回了几条（0 / 1）"""
+def _nums(s: str) -> list:
+    return [float(x.replace(",", "")) for x in re.findall(r"\d[\d,]*\.?\d*", s or "") if x.replace(",", "").replace(".", "").isdigit()]
+
+
+def _num_ok(v: dict, evidence: str) -> bool:
+    """理由说数值不对，但回答里引的阿拉伯数字在证据里都找得到（允许取整到两位小数）→ 机器核对算对。回答里没有阿拉伯数字（用中文数字、约数）时
+    只看理由里点名的那个数：回答的约数和它同一量级就算对。"""
+    q = _nums(str(v.get("quote") or ""))
+    ev = _nums(evidence)
+    if q:
+        return all(any(abs(a - b) <= max(0.01, abs(b) * 1e-6) or round(b, 2) == a for b in ev) for a in q)
+    named = _nums(str(v.get("why") or ""))
+    quote = str(v.get("quote") or "")
+    if named and re.search(r"[零一二三四五六七八九十百千万亿]+多?万", quote):
+        big = max(named)
+        m = re.search(r"([一二三四五六七八九])百([一二三四五六七八九])十多?万", quote)
+        if m:
+            d = "一二三四五六七八九"
+            approx = ((d.index(m.group(1)) + 1) * 100 + (d.index(m.group(2)) + 1) * 10) * 1e4
+            return approx <= big < approx + 1e5
+    return False
+
+
+def relax_fact(verdicts: list[dict], evidence: str = "") -> int:
+    """→ 翻回了几条"""
     n = 0
     for v in verdicts:
-        if v.get("code") == "neg_1_1" and v.get("hit") is True:
-            why = str(v.get("why") or "")
-            if _RELAX.search(why) and not _KEEP.search(why):
-                v["hit"] = False
-                v["why"] = ("[按标注口径不算：查不到时的推断 / 引导找人工 / 没给入口 / 估算] " + why)[:300]
-                n += 1
+        if v.get("code") != "neg_1_1" or v.get("hit") is not True:
+            continue
+        why = str(v.get("why") or "")
+        tag = ""
+        quote = str(v.get("quote") or "")
+        if _HUMAN_WHY.search(why) and (not quote or _HUMAN_QUOTE.search(quote)):
+            tag = "引导找人工"
+        elif _NUM_WHY.search(why) and evidence and _num_ok(v, evidence):
+            tag = "数字和证据对得上（取整 / 约数）"
+        elif _RELAX2.search(why) and not _KEEP2.search(why):
+            tag = "照账户数据说 / 口径冲突 / 只是不全或答偏 / 理由自认一致"
+        elif _RELAX.search(why) and not _KEEP.search(why):
+            tag = "查不到时的推断 / 估算 / 常识"
+        if tag:
+            v["hit"] = False
+            v["why"] = (f"[按标注口径不算：{tag}] " + why)[:300]
+            n += 1
     return n
 
 
@@ -257,3 +302,50 @@ def machine(d: AD, row: dict, turn: dict | None = None) -> tuple:
 def prefilled(d: AD, turn: dict | None) -> bool:
     """这一格表里要不要先填好。人判的维度只有「该查的没查」在规划查了账户数据时按规则先填。"""
     return d.who in PREFILL or (d.key == "该查的没查" and turn is not None and queried_account(turn))
+
+
+# ---------------------------------------------------------------- 「不是按知识库答的」命中后复核（v4.2）
+# 第一遍判据不动（召回靠它）；只对命中的那几轮再发一次，专门按标注口径里「不算」的情形逐条核。
+# 为什么不把这些写进第一遍的判据：试过，模型连真编造也一起放过（逐条复核认定的 23 条只抓到 7 条）。
+VERIFY_FACT_SYSTEM = """你在复核一条判定。裁判认为这一轮客服回答「不是按知识库答的」：回答的主要结论会把客户带错。
+请对照材料，判断这条命中是否成立。
+
+以下情形不成立（keep=false）：
+1 回答照客户本人的账户数据（工具返回）说的，只是和知识库的通用说法不一样——账户数据优先于通用资料。
+2 知识库不同切片说法不一致，回答和其中任一条一致；或材料本身自相矛盾。
+3 数字是约数、取整、换了单位或说法（如 4,962,278 说成四百九十多万），或回答里的数在材料里能找到。
+4 只讲了一部分、漏了别的账户或别的办法、没给全路径；或答成了相关的另一件事——这些是「不全 / 答偏」，不是带错。
+5 按查不到记录说「没有记录」「还没到账」「没查到」；引导客户找在线客服、专属群聊或人工。
+6 裁判自己把材料读错了：如 is_join=false 就是「没报名」，未开启就是「没开」；回答和材料其实一致。
+7 常识性的解释、估算、通用排障。
+
+成立（keep=true）只有这几种：回答和客户本人账户数据正好相反或算错数；编了材料里没有的具体入口、按钮、费率、数值、时限、规则条件；
+和知识库的说法正好相反，且知识库各处说法一致。拿不准时 keep=true（维持裁判的判定）。
+
+只输出 JSON：{"keep": true 或 false, "case": 不成立时填上面的序号（1-7），成立填 0, "why": "不超过 40 字"}"""
+
+
+def verify_fact_prompt(turn: dict, v: dict, evidence_chars: int = 12000) -> tuple[str, str]:
+    ev = (turn.get("tool_evidence") if "tool_evidence" in turn else turn.get("evidence_text") or "").strip()
+    if len(ev) > evidence_chars:
+        ev = ev[:evidence_chars] + f"\n…（资料超长，截去 {len(ev) - evidence_chars} 字）"
+    hist = turn.get("history") or []
+    u = ["<此前对话>\n" + ("\n".join(f"客户：{h.get('q', '')}\n客服：{h.get('a', '')}" for h in hist[-3:]) if hist else "（第一轮）") + "\n</此前对话>",
+         f"<客户这句话>\n{turn.get('query') or ''}\n</客户这句话>",
+         "<预先查到的资料>\n" + (ev or "（没有）") + "\n</预先查到的资料>",
+         f"<回答>\n{turn.get('voice') or ''}\n</回答>",
+         f"<裁判的判定>\n引文：{v.get('quote') or ''}\n理由：{v.get('why') or ''}\n</裁判的判定>"]
+    return VERIFY_FACT_SYSTEM, "\n\n".join(u)
+
+
+def parse_verify(raw: str) -> dict | None:
+    m = re.search(r"\{.*\}", raw or "", re.S)
+    if not m:
+        return None
+    try:
+        o = json.loads(m.group(0))
+    except ValueError:
+        return None
+    if not isinstance(o.get("keep"), bool):
+        return None
+    return o
