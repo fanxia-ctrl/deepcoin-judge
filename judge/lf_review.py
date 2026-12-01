@@ -66,7 +66,7 @@ def _miss_codes(which, why) -> list[str]:
     return list(dict.fromkeys(c for c in codes if c in S.CRIT))
 
 
-def read(xlsx: Path) -> list[dict]:
+def read(xlsx: Path, mach_from: Path | None = None) -> list[dict]:
     from openpyxl import load_workbook
     wb = load_workbook(xlsx, data_only=True)
     ws = wb["标注"]
@@ -484,7 +484,7 @@ def main(xlsx: Path, out: Path | None = None, blank_ok: bool = False, mach_from:
         md = render_dims(res, xlsx.name)
         n_done, n_all = res["labeled"], res["sheet_turns"]
     else:
-        res = compute(read(xlsx))
+        res = compute(read(xlsx, mach_from))
         md = render(res, xlsx.name)
         n_done, n_all = res["labeled"], res["sheet_rows"]
     out.write_text(md, encoding="utf-8")
