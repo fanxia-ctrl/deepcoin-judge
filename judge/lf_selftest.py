@@ -137,16 +137,28 @@ def main() -> int:
     six = [{"code": c, "applies": True, "hit": False, "quote": "", "why": ""} for c in stages.CODES]
     vs, err = stages.parse_verdicts(json.dumps({"verdicts": six}))
     NC = len(stages.CODES)
-    ck("判据齐全", len(vs) == NC == 3 and not err, err)
+    ck("判据齐全", len(vs) == NC == 2 and not err, err)
     vs, err = stages.parse_verdicts("思考……</think>```json\n" + json.dumps({"verdicts": six}) + "\n```")
     ck("带思考、带代码块也能取", len(vs) == NC and not err, err)
     cut = json.dumps({"verdicts": six})
     vs, err = stages.parse_verdicts(cut[:cut.rindex('{"code"')])
-    ck("截断时救回前几条并点名缺的", len(vs) == NC - 1 and "neg_8_1" in err, err)
+    ck("截断时救回前几条并点名缺的", len(vs) == NC - 1 and stages.CODES[-1] in err, err)
     ck("空回复说清原因", stages.parse_verdicts("")[1].startswith("空回复"))
     vv = [{"code": "neg_6_1", "applies": True, "hit": True, "quote": "", "why": "规划本身有查，故判不命中？"},
           {"code": "neg_6_2", "applies": True, "hit": True, "quote": "", "why": "检索句查的是别的事"}]
     ck("理由自述不命中却标了命中的，按理由翻回", stages.self_consistent(vv) == 1 and vv[0]["hit"] is False and vv[1]["hit"] is True)
+    import answer_dims as ADm
+    fv = [{"code": "neg_1_1", "hit": True, "why": "工具返回total=0，回答据此推断没到账"},
+          {"code": "neg_1_1", "hit": True, "why": "知识库说支持黄金交易，回答说查不到，与资料相反"},
+          {"code": "neg_1_1", "hit": True, "why": "知识库说没有转人工入口，回答引导去专属群聊找人工"}]
+    ck("v4：查不到时的推断、引导找人工不算「不是按知识库答的」；写明和资料相反的保留",
+       ADm.relax_fact(fv) == 2 and [v["hit"] for v in fv] == [False, True, False], json.dumps(fv, ensure_ascii=False))
+    o1 = {"use": "知识库中关于转人工的问答", "expect": "没有转人工入口", "correct": "错"}
+    o2 = {"use": "充值记录", "expect": "无记录", "correct": "错"}
+    ck("v4：引导找人工的回答按标注口径算对，别的错不动",
+       ADm.relax_correct({"voice": "您可以在专属群聊里找人工客服"}, o1) and o1["correct"] == "对"
+       and not ADm.relax_correct({"voice": "您可以在专属群聊里找人工客服"}, o2) and o2["correct"] == "错")
+    ck("v4：不适合在电话里说已去掉", "neg_8_1" not in stages.CODES and "不适合在电话里说" not in ADm.BY_KEY)
     ov = stages.parse_overall('{"use":"a","expect":"b","correct":"大概对","kb_recall":"误召回","verdicts":[]}')
     ck("综合判定只认规定的取值", ov["correct"] is None and ov["kb_recall"] == "误召回", str(ov))
 
@@ -227,7 +239,7 @@ def main() -> int:
            {k: v["总数"] for k, v in sinfo["层"].items()} == {"规划": 1, "资料": 2, "终答": 2, "无": 4}, str(sinfo["层"]))
         ck("表的结构：说明、标注、材料全文、判据表、抽样说明，机器结论藏在隐藏表",
            [w.title for w in wb.worksheets if w.sheet_state == "visible"] == ["填写说明", "标注", "材料全文", "判据表", "抽样说明"]
-           and wb["_机器"].sheet_state == "hidden" and wb["判据表"].max_row == 18)
+           and wb["_机器"].sheet_state == "hidden" and wb["判据表"].max_row == 17)
         ck("人直接标的三项不显示机器的结论", not any(h in ("机器判定", "correct", "kb_recall") for h in hdr)
            and hdr.index(lf_sheet.H_NEED) < hdr.index("规划") < hdr.index("回答") < hdr.index(lf_sheet.H_CORRECT) < hdr.index("命中1"))
         line = {str(r[0].value): r for r in ws.iter_rows(min_row=2)}
@@ -273,7 +285,7 @@ def main() -> int:
         fh = [c.value for c in fws[1]]
         D = lf_sheet.dims()
         ck("逐维度表：一轮一组行、每个维度一行，分层按机器的结论",
-           fws.max_row - 1 == 9 * len(D) and len(D) == 13 and list(finfo["层"]) == list(lf_sheet.FOCUS_NAMES) and finfo["行数"] == 9, str(finfo))
+           fws.max_row - 1 == 9 * len(D) and len(D) == 12 and list(finfo["层"]) == list(lf_sheet.FOCUS_NAMES) and finfo["行数"] == 9, str(finfo))
         pre = {(str(r[0].value), str(r[fh.index(lf_sheet.H_DIM)].value)): r[fh.index(lf_sheet.H_LABEL)].value for r in fws.iter_rows(min_row=2)}
         cid_ = {x["query"]: str(x["case_id"]) for x in rows}
         ck("AI 判 / 规则算的维度先填好，人判的空着；规划查了账户的「该查的没查」按规则先填",
@@ -307,6 +319,14 @@ def main() -> int:
         fq = next(g for g in fv["dims"] if g["维度"] == "检索句不对题")
         ck("逐维度表回收：AI 先填的格以人的核对为准", fq["先填的格"] >= 2 and fq["核对为对"] == 1 and fq["核对为错"] == 1
            and fq["only_human"] + fq["only_machine"] == 1, json.dumps(fq, ensure_ascii=False))
+        nm = tmp / "去掉机器页.xlsx"
+        w2 = openpyxl.load_workbook(fx); del w2["_机器"]; w2.save(nm)
+        plain = [r for r in lf_review.read_dims(fx) if r["id"] == m_no[1]]
+        okr = [r for r in lf_review.read_dims(nm, blank_ok=True, mach_from=fx) if r["id"] == m_no[1]]
+        ck("回收约定：回答对不对标了「对」的那轮，没动过的格子都算对；去掉了 _机器 的表能从原表补",
+           sum(1 for r in plain if r["label"] is None) > 0 and all(r["label"] is not None for r in okr)
+           and next(r for r in okr if r["dim"] == "答非所问")["label"] == "没命中",
+           f"{sum(1 for r in plain if r['label'] is None)} / {[r['dim'] for r in okr if r['label'] is None]}")
         ck("逐维度表回收：指标由维度合成，分歧带人和机器各自的理由", fi["n"] >= 2 and any(x["维度"] == K and x["人的理由"] == "数字没有出处" for x in fv["diff"])
            and "## 4 分歧明细" in lf_review.render_dims(fv, "x"), json.dumps(fi, ensure_ascii=False))
 
@@ -316,7 +336,7 @@ def main() -> int:
     ck("带思考和代码块的输出结果不变", [x["attribution"]["primary"] for x in rows2] == [x["attribution"]["primary"] for x in rows])
     c3 = Scripted("cut")
     rows3, s3, res3 = lf_pipeline.run(turns, c3, tmp / "out3", info=info, workers=2, retries=1, progress=lambda *_: None)
-    v = next(x for x in rows3[0]["stage_verdicts"] if x["code"] == "neg_8_1")
+    v = next(x for x in rows3[0]["stage_verdicts"] if x["code"] == stages.CODES[-1])
     ck("截断时重试一次，仍缺的那条记未判", c3.calls == 1 + 8 * 1 + 9 * 2 and v["hit"] is None and rows3[0]["stage_error"] != "",
        f"{c3.calls} 次 {v}")
     ck("有未判的轮次不算「没问题」", s3["usable"] == 0 and rows3[0]["attribution"]["primary"] == "未判", str(s3["usable"]))

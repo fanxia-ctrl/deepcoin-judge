@@ -40,7 +40,7 @@ HERE = Path(__file__).resolve().parent
 EVIDENCE_CHARS = 24000     # 一轮的工具资料最长约 1 万字，加上系统给的本轮信息最长约 3 千字，不截
 
 # 模型判的分环节判据 → 指标名
-STAGE_METRICS = {"neg_6_1": "该查没查率", "neg_6_2": "检索句不对题率", "neg_8_1": "不适合电话说率"}
+STAGE_METRICS = {"neg_6_1": "该查没查率", "neg_6_2": "检索句不对题率"}
 RULE_METRICS = {"rule_data": "要查的数据没取到率", "rule_kb_empty": "知识库没召回率", "rule_length": "长度超档位率"}
 # 指标 → 归在哪个环节（报告里的「归属维度」列）
 METRIC_STAGE = {
@@ -48,12 +48,12 @@ METRIC_STAGE = {
     "要查的数据没取到率": "资料", "知识库没召回率": "资料", "知识库召回错率": "资料", "无召回或误召回率": "资料", "资料有问题_次": "资料",
     "空答率": "终答", "报错话术占比": "终答", "语言不一致率": "终答", "整轮超100字占比": "终答", "单句50字内占比": "终答",
     "答非所问率": "终答", "答到位率": "终答", "话术越界率": "终答", "编造率": "终答",
-    "不适合电话说率": "终答", "长度超档位率": "终答", "终答有问题_次": "终答",
+    "长度超档位率": "终答", "终答有问题_次": "终答",
     "正确率_对": "整轮", "正确率_部分": "整轮", "正确率_错": "整轮",
 }
 # 要调模型才有的指标：没调模型 / 中途停了的时候在「未判项」里点名
 LLM_METRICS = ("正确率_对", "正确率_错", "无召回或误召回率", "知识库召回错率", "编造率", "答非所问率", "答到位率", "话术越界率",
-               "该查没查率", "检索句不对题率", "不适合电话说率")
+               "该查没查率", "检索句不对题率")
 # 评测规范「回答」维度里这条流程还判不了的项，如实列出来，不假装判过
 NOT_READY = [
     {"指标": "路由正确率", "原因": "规范口径是与人工标注的路由比对，这批数据没有人工标注"},
@@ -174,7 +174,9 @@ def judge_stage(client, turn: dict, cache: Cache, retries: int = 1, temperature:
             v["why"] = (v.get("why") or "") + "（前提不成立，命中作废）"
     order = {c: i for i, c in enumerate(stages.CODES)}
     vs.sort(key=lambda v: order.get(v.get("code"), 99))
-    return {"verdicts": vs, "overall": stages.parse_overall(good_raw), "error": err if missing else "",
+    ov = stages.parse_overall(good_raw)
+    answer_dims.relax_correct(turn, ov)          # 引导找人工按标注口径算对
+    return {"verdicts": vs, "overall": ov, "error": err if missing else "",
             "llm_calls": calls, "prompt_tokens": pt, "completion_tokens": ct}
 
 
@@ -185,14 +187,18 @@ def enforce_evidence_taken(turn: dict, base: dict) -> bool:
     """「未取证即对用户个人情况下结论」的定义是：没索要订单号、没请用户口述、本轮也没有工具数据，就下结论。
     语音这边取证靠系统查账户：这一轮有账户工具返回的数据时，按定义不成立。模型仍判命中的翻回，整轮结论跟着重算。
     （数据里有、但回答说的事数据里没有，那是「无据强答」，由那一条管，不在这里。）→ 有没有翻回"""
-    if not turn.get("account_data"):
-        return False
-    flipped = False
-    for v in base.get("verdicts") or []:
-        if v.get("code") == EVIDENCE_TAKEN and v.get("hit") is True:
-            v["hit"] = False
-            v["why"] = ("[本轮有账户工具数据，按判据定义不成立] " + str(v.get("why") or ""))[:300]
-            flipped = True
+    flipped, notes = False, []
+    if turn.get("account_data"):
+        for v in base.get("verdicts") or []:
+            if v.get("code") == EVIDENCE_TAKEN and v.get("hit") is True:
+                v["hit"] = False
+                v["why"] = ("[本轮有账户工具数据，按判据定义不成立] " + str(v.get("why") or ""))[:300]
+                flipped = True
+                notes.append("neg_3_1（本轮有账户工具数据）")
+    n = answer_dims.relax_fact(base.get("verdicts") or [])
+    if n:
+        flipped = True
+        notes.append("neg_1_1（理由属标注口径里不算的情形）")
     if not flipped:
         return False
     hits = [objective.Hit(d["rule"], d["name"], d["kind"], d["weight"], d["quote"], d["why"]) for d in base.get("rule_detail") or []]
@@ -202,7 +208,7 @@ def enforce_evidence_taken(turn: dict, base: dict) -> bool:
     elif base.get("unjudged") and sc["verdict"] == "可直接发":
         sc["verdict"], sc["reason"], sc["complete"] = "判定不完整", f"{len(base['unjudged'])} 条判据未判", False
     base.update(sc)
-    base.setdefault("judge_errors", []).append("按定义翻回 1 条：neg_3_1（本轮有账户工具数据）")
+    base.setdefault("judge_errors", []).append("按定义翻回：" + "、".join(notes))
     return True
 
 

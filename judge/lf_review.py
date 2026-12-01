@@ -69,7 +69,13 @@ def _miss_codes(which, why) -> list[str]:
 def read(xlsx: Path) -> list[dict]:
     from openpyxl import load_workbook
     wb = load_workbook(xlsx, data_only=True)
-    ws, mach = wb["标注"], wb["_机器"]
+    ws = wb["标注"]
+    if "_机器" in wb.sheetnames:
+        mach = wb["_机器"]
+    elif mach_from:                              # 上传给标注人的那份去掉了「_机器」，从原表补回
+        mach = load_workbook(mach_from, data_only=True)["_机器"]
+    else:
+        raise SystemExit("这张表里没有「_机器」页，用 --machine-from 指定原来导出的那份表")
     hdr = [str(c.value or "") for c in ws[1]]
     col = {h: i for i, h in enumerate(hdr)}
     miss = [h for h in ("编号", S.H_NEED, S.H_CORRECT, S.H_RECALL, S.H_MISS, S.H_MISS_WHICH, S.H_MISS_WHY, S.H_STAGE) if h not in col]
@@ -254,11 +260,23 @@ def is_dims(xlsx: Path) -> bool:
     return "标注" in wb.sheetnames and S.H_LABEL in [str(c.value or "") for c in next(wb["标注"].iter_rows(min_row=1, max_row=1))]
 
 
-def read_dims(xlsx: Path) -> list[dict]:
+def col_known(hdr) -> set:
+    """lf_sheet 导出时就有的列；之外多出来的一列当标注人的备注。"""
+    return {"编号", "此前对话（最近几轮）", "客户这句话", "回答", "规划 / 本轮信息", "知识库资料（节选）", "账户和其它数据（节选）",
+            "环节", S.H_DIM, "谁判", "什么算命中", S.H_LABEL, S.H_WHY, S.H_CHECK}
+
+
+def read_dims(xlsx: Path, blank_ok: bool = False, mach_from: Path | None = None) -> list[dict]:
     """一行 = 一轮的一个维度。label：命中 / 没命中 / 不适用 / None（拿不准、没填、不认识的写法）；回答对不对一行是 对 / 部分 / 错 / 无依据可判。"""
     from openpyxl import load_workbook
     wb = load_workbook(xlsx, data_only=True)
-    ws, mach = wb["标注"], wb["_机器"]
+    ws = wb["标注"]
+    if "_机器" in wb.sheetnames:
+        mach = wb["_机器"]
+    elif mach_from:                              # 发给标注人的那份去掉了「_机器」，从原来导出的表补回
+        mach = load_workbook(mach_from, data_only=True)["_机器"]
+    else:
+        raise SystemExit("这张表里没有「_机器」页，用 --machine-from 指定原来导出的那份表")
     hdr = [str(c.value or "") for c in ws[1]]
     col = {h: i for i, h in enumerate(hdr)}
     miss = [h for h in ("编号", S.H_DIM, S.H_LABEL, S.H_WHY) if h not in col]
@@ -266,16 +284,31 @@ def read_dims(xlsx: Path) -> list[dict]:
         raise SystemExit(f"这张表缺列：{'、'.join(miss)}（要用 lf-sheet --focus 导出的表）")
     mh = [str(c.value or "") for c in mach[1]]
     m_by = {(str(r[0]), str(r[1])): dict(zip(mh, r)) for r in mach.iter_rows(min_row=2, values_only=True) if r and r[0]}
+    note_col = next((i for i, h in enumerate(hdr) if h and h not in col_known(hdr)), None) if blank_ok else None
+    body = list(ws.iter_rows(min_row=2, values_only=True))
+    # 标注约定（blank_ok）：一轮里「回答对不对」标了「对」，这一轮没动过的格子都算对——
+    # AI / 规则先填的没核就当核对为「对」，人判维度空着就当「没命中」
+    ok_turns = set()
+    if blank_ok:
+        for r in body:
+            if str(r[col[S.H_DIM]] or "").strip() == S.D_CORRECT and str(r[col[S.H_LABEL]] or "").strip() == "对":
+                ok_turns.add(str(r[col["编号"]] or "").strip())
     out = []
-    for r in ws.iter_rows(min_row=2, values_only=True):
+    for r in body:
         cid, dim = str(r[col["编号"]] or "").strip(), str(r[col[S.H_DIM]] or "").strip()
         m = m_by.get((cid, dim))
         if not m:
             continue
         raw = str(r[col[S.H_LABEL]] or "").strip()
-        label = ALIAS[S.H_CORRECT].get(raw) if dim == S.D_CORRECT else HIT.get(raw)
         pre = str(m.get("表里先填的") or "").strip()
         chk = str(r[col[S.H_CHECK]] or "").strip() if S.H_CHECK in col else ""
+        if cid in ok_turns:
+            if pre and not chk:
+                chk = "对"
+            elif not pre and not raw:
+                raw = "没命中"
+        label = ALIAS[S.H_CORRECT].get(raw) if dim == S.D_CORRECT else HIT.get(raw)
+        note = str(r[note_col] or "").strip() if note_col is not None else ""
         if pre:                                  # AI / 规则先填的格子：以人的核对为准
             if chk == "对":
                 label = HIT.get(pre)
@@ -284,7 +317,7 @@ def read_dims(xlsx: Path) -> list[dict]:
             else:
                 label = None
             raw = chk
-        out.append({"id": cid, "dim": dim, "raw": raw, "label": label, "why": str(r[col[S.H_WHY]] or "").strip(),
+        out.append({"id": cid, "dim": dim, "raw": raw, "label": label, "why": "；".join(x for x in (str(r[col[S.H_WHY]] or "").strip(), note) if x),
                     "pre": pre, "check": chk,
                     "m": m.get("机器结论"), "m_why": json.loads(m.get("机器的引用和理由") or "[]"),
                     "stratum": m.get("抽样层"), "N": int(m.get("层总数") or 0), "primary": m.get("机器主因")})
@@ -444,10 +477,10 @@ def render_dims(res: dict, src: str = "", top: int = 12) -> str:
     return "\n".join(L) + "\n"
 
 
-def main(xlsx: Path, out: Path | None = None) -> int:
+def main(xlsx: Path, out: Path | None = None, blank_ok: bool = False, mach_from: Path | None = None) -> int:
     out = out or xlsx.with_name(xlsx.stem + "_一致率.md")
     if is_dims(xlsx):
-        res = compute_dims(read_dims(xlsx))
+        res = compute_dims(read_dims(xlsx, blank_ok, mach_from))
         md = render_dims(res, xlsx.name)
         n_done, n_all = res["labeled"], res["sheet_turns"]
     else:

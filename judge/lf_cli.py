@@ -65,7 +65,7 @@ def cmd_lf_sheet(a) -> int:
 
 def cmd_lf_review(a) -> int:
     import lf_review
-    return lf_review.main(a.sheet, a.out)
+    return lf_review.main(a.sheet, a.out, a.blank_ok, a.machine_from)
 
 
 def cmd_selftest(a) -> int:
@@ -105,6 +105,9 @@ def add_parsers(sub) -> None:
     p = sub.add_parser("lf-review")
     p.add_argument("sheet", type=Path, help="人填过的标注表 xlsx")
     p.add_argument("-o", "--out", type=Path, default=None)
+    p.add_argument("--blank-ok", action="store_true",
+                   help="标注约定：一轮的「回答对不对」标了「对」，这轮没动过的格子都算对（先填的算核对为对，人判维度空着算没命中）")
+    p.add_argument("--machine-from", type=Path, default=None, help="表里没有「_机器」页时（发给标注人前去掉了），从这张原表补")
     p.set_defaults(fn=cmd_lf_review)
 
 
