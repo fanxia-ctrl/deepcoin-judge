@@ -21,3 +21,9 @@ data/service/
 
 # 服务调用方的 API key（serve.sh 首次启动时生成）
 service.keys
+
+# 本机私有配置（通话库连库信息等），不进库
+config.local.env
+
+# Langfuse 分环节判定的请求缓存（按裁判分文件）
+data/runs/*/cache-*.jsonl

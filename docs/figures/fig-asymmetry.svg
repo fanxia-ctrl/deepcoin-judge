@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="420" viewBox="0 0 900 420"><defs><marker id="ah" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,1 L9,5 L0,9 z" fill="#6B7280"/></marker></defs><rect width="100%" height="100%" fill="white"/><rect x="40" y="70" width="330" height="300" rx="8" fill="#F3F4F6" stroke="#6B7280" stroke-width="1.6"/>
+<text x="205.0" y="97" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="17" font-weight="600" fill="#6B7280">执行 Agent</text>
+<text x="205.0" y="122" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">在线：边探索边决策</text>
+<text x="205.0" y="141" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">每一步只看到局部信息</text>
+<text x="205.0" y="160" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">序列决策：理解、搜索、计划、</text>
+<text x="205.0" y="179" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">调用工具、处理反馈、出错恢复</text>
+<text x="205.0" y="198" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">受延迟与成本约束，一次生成</text>
+<rect x="530" y="70" width="330" height="300" rx="8" fill="#E8F0FD" stroke="#2F6FDB" stroke-width="1.6"/>
+<text x="695.0" y="97" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="17" font-weight="600" fill="#2F6FDB">Judge</text>
+<text x="695.0" y="122" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">离线：任务结束后评估</text>
+<text x="695.0" y="141" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">看到完整轨迹、全部 Skill、Rubric</text>
+<text x="695.0" y="160" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">收敛的验证任务：</text>
+<text x="695.0" y="179" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">给定证据和标准，判是否满足</text>
+<text x="695.0" y="198" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" fill="#1F2937">可用更强模型、多采样、多预算</text>
+<line x1="372" y1="150" x2="528" y2="150" stroke="#E08A1E" stroke-width="2" marker-end="url(#ah)"/>
+<text x="450" y="142" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600" fill="#E08A1E">模型能力不对称</text>
+<line x1="372" y1="220" x2="528" y2="220" stroke="#E08A1E" stroke-width="2" marker-end="url(#ah)"/>
+<text x="450" y="212" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600" fill="#E08A1E">上下文不对称</text>
+<line x1="372" y1="290" x2="528" y2="290" stroke="#E08A1E" stroke-width="2" marker-end="url(#ah)"/>
+<text x="450" y="282" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" font-weight="600" fill="#E08A1E">任务难度不对称</text>
+<text x="450" y="40" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="15" font-weight="600" fill="#1F2937">Judge 用更强的模型、更全的信息、更多的算力，去做一个更简单的任务</text>
+<text x="450" y="400" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13"  fill="#6B7280">任何一种不对称消失，Judge 的可靠性就回到和执行 Agent 同样的困境</text></svg>

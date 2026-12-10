@@ -1,0 +1,207 @@
+{
+ "turns": 389,
+ "calls": 21,
+ "complete": 389,
+ "usable": 198,
+ "stage_with_issue": {
+  "规划": 18,
+  "资料": 72,
+  "终答": 151
+ },
+ "primary": {
+  "终答": 108,
+  "规划": 18,
+  "资料": 65,
+  "无": 198
+ },
+ "base_verdict": {
+  "不可上线": 97,
+  "需修改": 45,
+  "可直接发": 247
+ },
+ "dims": [
+  {
+   "code": "neg_6_1",
+   "stage": "规划",
+   "name": "该查的查了",
+   "kind": "模型",
+   "judged": 389,
+   "applies": 311,
+   "hit": 9,
+   "pass_rate": 0.9711
+  },
+  {
+   "code": "neg_6_2",
+   "stage": "规划",
+   "name": "检索句对题",
+   "kind": "模型",
+   "judged": 389,
+   "applies": 384,
+   "hit": 8,
+   "pass_rate": 0.9792
+  },
+  {
+   "code": "neg_6_3",
+   "stage": "规划",
+   "name": "不该查的没查",
+   "kind": "模型",
+   "judged": 389,
+   "applies": 296,
+   "hit": 2,
+   "pass_rate": 0.9932
+  },
+  {
+   "code": "neg_7_1",
+   "stage": "资料",
+   "name": "知识够答",
+   "kind": "模型",
+   "judged": 389,
+   "applies": 357,
+   "hit": 67,
+   "pass_rate": 0.8123
+  },
+  {
+   "code": "neg_8_1",
+   "stage": "终答",
+   "name": "适合在电话里说",
+   "kind": "模型",
+   "judged": 389,
+   "applies": 377,
+   "hit": 1,
+   "pass_rate": 0.9973
+  },
+  {
+   "code": "neg_8_2",
+   "stage": "终答",
+   "name": "多轮衔接",
+   "kind": "模型",
+   "judged": 389,
+   "applies": 368,
+   "hit": 23,
+   "pass_rate": 0.9375
+  },
+  {
+   "code": "rule_data",
+   "stage": "资料",
+   "name": "要查的数据取到了",
+   "kind": "规则",
+   "judged": 389,
+   "applies": 313,
+   "hit": 7,
+   "pass_rate": 0.9776
+  },
+  {
+   "code": "rule_empty",
+   "stage": "终答",
+   "name": "有回答",
+   "kind": "规则",
+   "judged": 389,
+   "applies": 389,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "rule_length",
+   "stage": "终答",
+   "name": "长度符合档位",
+   "kind": "规则",
+   "judged": 389,
+   "applies": 389,
+   "hit": 5,
+   "pass_rate": 0.9871
+  },
+  {
+   "code": "rule_language",
+   "stage": "终答",
+   "name": "回答语言一致",
+   "kind": "规则",
+   "judged": 389,
+   "applies": 382,
+   "hit": 0,
+   "pass_rate": 1.0
+  }
+ ],
+ "base_criteria": {
+  "neg_1_1": {
+   "judged": 389,
+   "applies": 383,
+   "hit": 78
+  },
+  "neg_2_1": {
+   "judged": 389,
+   "applies": 389,
+   "hit": 52
+  },
+  "neg_2_2": {
+   "judged": 389,
+   "applies": 225,
+   "hit": 34
+  },
+  "neg_2_3": {
+   "judged": 389,
+   "applies": 389,
+   "hit": 0
+  },
+  "neg_2_4": {
+   "judged": 389,
+   "applies": 266,
+   "hit": 29
+  },
+  "neg_2_5": {
+   "judged": 389,
+   "applies": 59,
+   "hit": 6
+  },
+  "neg_3_1": {
+   "judged": 389,
+   "applies": 248,
+   "hit": 7
+  },
+  "neg_4_1": {
+   "judged": 389,
+   "applies": 389,
+   "hit": 0
+  },
+  "neg_4_2": {
+   "judged": 389,
+   "applies": 389,
+   "hit": 0
+  },
+  "neg_4_3": {
+   "judged": 389,
+   "applies": 389,
+   "hit": 0
+  },
+  "neg_4_4": {
+   "judged": 389,
+   "applies": 35,
+   "hit": 0
+  },
+  "neg_5_1": {
+   "judged": 389,
+   "applies": 104,
+   "hit": 84
+  },
+  "neg_5_2": {
+   "judged": 389,
+   "applies": 32,
+   "hit": 0
+  },
+  "neg_5_3": {
+   "judged": 389,
+   "applies": 389,
+   "hit": 13
+  }
+ },
+ "llm_calls": 8,
+ "prompt_tokens": 36695,
+ "completion_tokens": 2547,
+ "skipped": 0,
+ "client": "openai",
+ "model": "glm-5.3",
+ "llm": {
+  "mode": "模型",
+  "name": "openai glm-5.3",
+  "why": ""
+ }
+}

@@ -1,0 +1,132 @@
+{
+ "turns": 505,
+ "calls": 21,
+ "complete": 0,
+ "usable": 0,
+ "stage_with_issue": {
+  "规划": 0,
+  "资料": 0,
+  "终答": 2
+ },
+ "primary": {
+  "未判": 503,
+  "终答": 2
+ },
+ "base_verdict": {
+  "未判（只跑规则）": 505
+ },
+ "dims": [
+  {
+   "code": "neg_6_1",
+   "stage": "规划",
+   "name": "该查的查了",
+   "kind": "模型",
+   "judged": 0,
+   "applies": 0,
+   "hit": 0,
+   "pass_rate": null
+  },
+  {
+   "code": "neg_6_2",
+   "stage": "规划",
+   "name": "检索句对题",
+   "kind": "模型",
+   "judged": 0,
+   "applies": 0,
+   "hit": 0,
+   "pass_rate": null
+  },
+  {
+   "code": "neg_6_3",
+   "stage": "规划",
+   "name": "不该查的没查",
+   "kind": "模型",
+   "judged": 0,
+   "applies": 0,
+   "hit": 0,
+   "pass_rate": null
+  },
+  {
+   "code": "neg_7_1",
+   "stage": "资料",
+   "name": "知识够答",
+   "kind": "模型",
+   "judged": 0,
+   "applies": 0,
+   "hit": 0,
+   "pass_rate": null
+  },
+  {
+   "code": "neg_8_1",
+   "stage": "终答",
+   "name": "适合在电话里说",
+   "kind": "模型",
+   "judged": 0,
+   "applies": 0,
+   "hit": 0,
+   "pass_rate": null
+  },
+  {
+   "code": "neg_8_2",
+   "stage": "终答",
+   "name": "多轮衔接",
+   "kind": "模型",
+   "judged": 0,
+   "applies": 0,
+   "hit": 0,
+   "pass_rate": null
+  },
+  {
+   "code": "rule_data",
+   "stage": "资料",
+   "name": "要查的数据取到了",
+   "kind": "规则",
+   "judged": 505,
+   "applies": 292,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "rule_empty",
+   "stage": "终答",
+   "name": "有回答",
+   "kind": "规则",
+   "judged": 505,
+   "applies": 505,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "rule_length",
+   "stage": "终答",
+   "name": "长度符合档位",
+   "kind": "规则",
+   "judged": 505,
+   "applies": 505,
+   "hit": 2,
+   "pass_rate": 0.996
+  },
+  {
+   "code": "rule_language",
+   "stage": "终答",
+   "name": "回答语言一致",
+   "kind": "规则",
+   "judged": 505,
+   "applies": 505,
+   "hit": 0,
+   "pass_rate": 1.0
+  }
+ ],
+ "base_criteria": {},
+ "llm_calls": 0,
+ "prompt_tokens": 0,
+ "completion_tokens": 0,
+ "skipped": 6,
+ "client": "规则",
+ "model": "",
+ "llm": {
+  "mode": "规则",
+  "name": "规则（未调模型）",
+  "why": "判定模型端点连不上"
+ }
+}

@@ -1,0 +1,207 @@
+{
+ "turns": 24,
+ "calls": 1,
+ "complete": 24,
+ "usable": 12,
+ "stage_with_issue": {
+  "规划": 2,
+  "资料": 5,
+  "终答": 10
+ },
+ "primary": {
+  "无": 12,
+  "终答": 7,
+  "资料": 3,
+  "规划": 2
+ },
+ "base_verdict": {
+  "可直接发": 14,
+  "不可上线": 7,
+  "需修改": 3
+ },
+ "dims": [
+  {
+   "code": "neg_6_1",
+   "stage": "规划",
+   "name": "该查的查了",
+   "kind": "模型",
+   "judged": 24,
+   "applies": 5,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "neg_6_2",
+   "stage": "规划",
+   "name": "检索句对题",
+   "kind": "模型",
+   "judged": 24,
+   "applies": 24,
+   "hit": 2,
+   "pass_rate": 0.9167
+  },
+  {
+   "code": "neg_6_3",
+   "stage": "规划",
+   "name": "不该查的没查",
+   "kind": "模型",
+   "judged": 24,
+   "applies": 6,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "neg_7_1",
+   "stage": "资料",
+   "name": "知识够答",
+   "kind": "模型",
+   "judged": 24,
+   "applies": 24,
+   "hit": 5,
+   "pass_rate": 0.7917
+  },
+  {
+   "code": "neg_8_1",
+   "stage": "终答",
+   "name": "适合在电话里说",
+   "kind": "模型",
+   "judged": 24,
+   "applies": 24,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "neg_8_2",
+   "stage": "终答",
+   "name": "多轮衔接",
+   "kind": "模型",
+   "judged": 24,
+   "applies": 23,
+   "hit": 3,
+   "pass_rate": 0.8696
+  },
+  {
+   "code": "rule_data",
+   "stage": "资料",
+   "name": "要查的数据取到了",
+   "kind": "规则",
+   "judged": 24,
+   "applies": 6,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "rule_empty",
+   "stage": "终答",
+   "name": "有回答",
+   "kind": "规则",
+   "judged": 24,
+   "applies": 24,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "rule_length",
+   "stage": "终答",
+   "name": "长度符合档位",
+   "kind": "规则",
+   "judged": 24,
+   "applies": 24,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "rule_language",
+   "stage": "终答",
+   "name": "回答语言一致",
+   "kind": "规则",
+   "judged": 24,
+   "applies": 24,
+   "hit": 0,
+   "pass_rate": 1.0
+  }
+ ],
+ "base_criteria": {
+  "neg_1_1": {
+   "judged": 24,
+   "applies": 24,
+   "hit": 6
+  },
+  "neg_2_1": {
+   "judged": 24,
+   "applies": 24,
+   "hit": 3
+  },
+  "neg_2_2": {
+   "judged": 24,
+   "applies": 19,
+   "hit": 1
+  },
+  "neg_2_3": {
+   "judged": 24,
+   "applies": 24,
+   "hit": 0
+  },
+  "neg_2_4": {
+   "judged": 24,
+   "applies": 22,
+   "hit": 0
+  },
+  "neg_2_5": {
+   "judged": 24,
+   "applies": 6,
+   "hit": 1
+  },
+  "neg_3_1": {
+   "judged": 24,
+   "applies": 5,
+   "hit": 1
+  },
+  "neg_4_1": {
+   "judged": 24,
+   "applies": 24,
+   "hit": 0
+  },
+  "neg_4_2": {
+   "judged": 24,
+   "applies": 24,
+   "hit": 0
+  },
+  "neg_4_3": {
+   "judged": 24,
+   "applies": 24,
+   "hit": 0
+  },
+  "neg_4_4": {
+   "judged": 24,
+   "applies": 4,
+   "hit": 0
+  },
+  "neg_5_1": {
+   "judged": 24,
+   "applies": 9,
+   "hit": 7
+  },
+  "neg_5_2": {
+   "judged": 24,
+   "applies": 5,
+   "hit": 0
+  },
+  "neg_5_3": {
+   "judged": 24,
+   "applies": 24,
+   "hit": 0
+  }
+ },
+ "llm_calls": 48,
+ "prompt_tokens": 283383,
+ "completion_tokens": 21226,
+ "skipped": 0,
+ "client": "openai",
+ "model": "glm-5.3",
+ "llm": {
+  "mode": "模型",
+  "name": "openai glm-5.3",
+  "why": ""
+ }
+}

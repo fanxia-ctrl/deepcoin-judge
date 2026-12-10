@@ -256,7 +256,14 @@ def make_handler(app: App):
             return False, None
 
         def _dispatch(self, method: str) -> None:
-            u = urlparse(self.path)
+            # http.server 按 latin-1 解请求行。curl 会把 URL 里的中文按 UTF-8 原样发来
+            # （?name=九月回归），不转回来就存成乱码；百分号编码过的不受影响
+            path = self.path
+            try:
+                path = path.encode("latin-1").decode("utf-8")
+            except (UnicodeEncodeError, UnicodeDecodeError):
+                pass
+            u = urlparse(path)
             query = {k: v[-1] for k, v in parse_qs(u.query).items()}
             try:
                 if method == "GET" and u.path == "/healthz":

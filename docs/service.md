@@ -25,6 +25,15 @@ curl -s http://127.0.0.1:8787/v1/jobs/20260928-121700-10f683 -H 'Authorization: 
 curl -s http://127.0.0.1:8787/v1/jobs/20260928-121700-10f683/results -H 'Authorization: Bearer <key>'
 ```
 
+现成的客户端：`examples/judge_client.py`（单文件、标准库，拷给调用方就能用），
+示例输入 `examples/sample_turns.jsonl`，一次真实调用的返回 `examples/sample_response.json`：
+
+```bash
+export JUDGE_URL=http://服务器:8787 JUDGE_KEY=<你的key>
+python3 examples/judge_client.py submit examples/sample_turns.jsonl   # 提交、等完、结果落到 ./judge-out/<id>/
+python3 examples/judge_client.py wait <id>                             # 中途断了接着等
+```
+
 **要等多久。**默认配置（3 采样表决）下约 **150 轮/小时**，瓶颈是后面那一台 vLLM，
 不是服务。94 轮约 35~40 分钟。任务之间排队，前面有大任务，后面的要等。
 

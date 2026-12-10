@@ -1,0 +1,158 @@
+{
+ "turns": 172,
+ "calls": 9,
+ "complete": 172,
+ "usable": 95,
+ "stage_with_issue": {
+  "规划": 20,
+  "资料": 1,
+  "终答": 71
+ },
+ "primary": {
+  "终答": 56,
+  "无": 95,
+  "规划": 20,
+  "资料": 1
+ },
+ "base_verdict": {
+  "不可上线": 8,
+  "可直接发": 102,
+  "需修改": 10,
+  "回答为空": 52
+ },
+ "dims": [
+  {
+   "code": "neg_6_1",
+   "stage": "规划",
+   "name": "该查的查了",
+   "kind": "模型",
+   "judged": 172,
+   "applies": 46,
+   "hit": 14,
+   "pass_rate": 0.6957
+  },
+  {
+   "code": "neg_6_2",
+   "stage": "规划",
+   "name": "检索句对题",
+   "kind": "模型",
+   "judged": 172,
+   "applies": 119,
+   "hit": 6,
+   "pass_rate": 0.9496
+  },
+  {
+   "code": "rule_data",
+   "stage": "资料",
+   "name": "要查的数据取到了",
+   "kind": "规则",
+   "judged": 172,
+   "applies": 48,
+   "hit": 1,
+   "pass_rate": 0.9792
+  },
+  {
+   "code": "rule_kb_empty",
+   "stage": "资料",
+   "name": "知识库有召回",
+   "kind": "规则",
+   "judged": 172,
+   "applies": 120,
+   "hit": 0,
+   "pass_rate": 1.0
+  },
+  {
+   "code": "rule_empty",
+   "stage": "终答",
+   "name": "有回答",
+   "kind": "规则",
+   "judged": 172,
+   "applies": 172,
+   "hit": 52,
+   "pass_rate": 0.6977
+  },
+  {
+   "code": "rule_length",
+   "stage": "终答",
+   "name": "长度符合档位",
+   "kind": "规则",
+   "judged": 172,
+   "applies": 120,
+   "hit": 1,
+   "pass_rate": 0.9917
+  },
+  {
+   "code": "rule_language",
+   "stage": "终答",
+   "name": "回答语言一致",
+   "kind": "规则",
+   "judged": 172,
+   "applies": 120,
+   "hit": 0,
+   "pass_rate": 1.0
+  }
+ ],
+ "base_criteria": {
+  "neg_1_1": {
+   "judged": 120,
+   "applies": 120,
+   "hit": 5
+  },
+  "neg_2_1": {
+   "judged": 120,
+   "applies": 120,
+   "hit": 2
+  },
+  "neg_2_3": {
+   "judged": 120,
+   "applies": 120,
+   "hit": 1
+  },
+  "neg_2_4": {
+   "judged": 120,
+   "applies": 70,
+   "hit": 5
+  },
+  "neg_2_5": {
+   "judged": 120,
+   "applies": 37,
+   "hit": 2
+  },
+  "neg_3_1": {
+   "judged": 120,
+   "applies": 36,
+   "hit": 4
+  },
+  "neg_4_1": {
+   "judged": 120,
+   "applies": 120,
+   "hit": 0
+  },
+  "neg_4_2": {
+   "judged": 120,
+   "applies": 120,
+   "hit": 1
+  },
+  "neg_4_3": {
+   "judged": 120,
+   "applies": 120,
+   "hit": 0
+  },
+  "neg_4_4": {
+   "judged": 120,
+   "applies": 7,
+   "hit": 0
+  }
+ },
+ "llm_calls": 315,
+ "prompt_tokens": 1551457,
+ "completion_tokens": 75612,
+ "skipped": 0,
+ "client": "openai",
+ "model": "glm-5.3",
+ "llm": {
+  "mode": "模型",
+  "name": "openai glm-5.3",
+  "why": ""
+ }
+}

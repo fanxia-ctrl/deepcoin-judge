@@ -145,6 +145,19 @@ def run(ck) -> None:
            ({"turns": []}, {"turns": [{"query": "x"}]},
             {"turns": [{"query": "x", "answer": "y"}], "options": {"samples": 9}})]
     ck("服务：非法输入回 400", bad == [400, 400, 400], str(bad))
+    # URL 里直接写中文（curl 的默认行为，不做百分号编码）
+    import socket
+    body = json.dumps({"turns": [_turn(0)]}, ensure_ascii=False).encode()
+    req = ("POST /v1/jobs?name=九月回归&samples=1 HTTP/1.1\r\nHost: x\r\n"
+           "Content-Type: application/json\r\n"
+           f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode() + body
+    with socket.create_connection(("127.0.0.1", s.srv.server_port), timeout=10) as sk:
+        sk.sendall(req)
+        raw = b""
+        while chunk := sk.recv(65536):
+            raw += chunk
+    got = json.loads(raw.split(b"\r\n\r\n", 1)[1]).get("name")
+    ck("服务：URL 里的中文不乱码", got == "九月回归", repr(got))
     ck("服务：未知接口 404 / 方法 405",
        (s.call("GET", "/v1/nope")[0], s.call("DELETE", "/v1/jobs")[0]) == (404, 405))
     s.close()

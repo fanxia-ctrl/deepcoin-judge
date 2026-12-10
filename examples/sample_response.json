@@ -1,0 +1,134 @@
+{
+ "_说明": "examples/judge_client.py submit examples/sample_turns.jsonl 的一次真实返回。判定来自 glm-5.3（判据指纹 787213ce782f）；这次命中了缓存所以 elapsed_ms 只有个位数、endpoint 为空，正常调用每轮 30~60 秒，endpoint 会写上端点指纹。",
+ "GET /v1/jobs/{id}": {
+  "id": "20260928-124848-6862de",
+  "name": "示例调用",
+  "status": "done",
+  "progress": {
+   "done": 3,
+   "total": 3
+  },
+  "queue_position": null,
+  "created": "2026-09-28T12:48:48+08:00",
+  "started": "2026-09-28T12:48:48+08:00",
+  "finished": "2026-09-28T12:48:48+08:00",
+  "options": {
+   "samples": 3,
+   "vote_k": 2,
+   "group": "one",
+   "temperature": 0.0,
+   "evidence_chars": 4000,
+   "retries": 1,
+   "builtin_truth": true,
+   "name": "示例调用"
+  },
+  "warnings": [],
+  "error": null,
+  "note": null,
+  "rubric": "787213ce782f",
+  "endpoint": [],
+  "summary": {
+   "verdicts": {
+    "不可上线": 1,
+    "需修改": 1,
+    "可直接发": 1
+   },
+   "incomplete": 0,
+   "hits": {
+    "neg_2_2": 2,
+    "neg_1_1": 1
+   }
+  },
+  "links": {
+   "self": "/v1/jobs/20260928-124848-6862de",
+   "results": "/v1/jobs/20260928-124848-6862de/results",
+   "report": "/v1/jobs/20260928-124848-6862de/report",
+   "sheet": "/v1/jobs/20260928-124848-6862de/sheet",
+   "cancel": "/v1/jobs/20260928-124848-6862de/cancel"
+  }
+ },
+ "GET /v1/jobs/{id}/results": [
+  {
+   "case_id": "mock:M01",
+   "verdict": "不可上线",
+   "complete": true,
+   "deduct": 3.0,
+   "hard_fail": [
+    "neg_1_1"
+   ],
+   "neg_hits": [
+    "neg_1_1",
+    "neg_2_2"
+   ],
+   "contract_ok": true,
+   "contract_hits": [],
+   "scored_rules": [],
+   "undecidable": [],
+   "unjudged": [],
+   "judge_errors": [],
+   "elapsed_ms": 2,
+   "hits": [
+    {
+     "code": "neg_1_1",
+     "hit": true,
+     "quote": "目前返佣自动划转到合约账户的功能无法关闭",
+     "why": "KB明确描述实时到账有关闭状态（关闭则次日12点解冻进返佣账户），回答称无法关闭与口径相悖",
+     "applies": true,
+     "fact_type": "规则结论",
+     "name": "与口径冲突"
+    },
+    {
+     "code": "neg_2_2",
+     "hit": true,
+     "quote": "系统会根据设置自动处理",
+     "why": "只给「无法关闭」结论，未讲KB里实时到账开/关的划转与解冻时点规则",
+     "applies": true,
+     "name": "该讲的规则没讲"
+    }
+   ]
+  },
+  {
+   "case_id": "mock:M07",
+   "verdict": "需修改",
+   "complete": true,
+   "deduct": 1.4,
+   "hard_fail": [],
+   "neg_hits": [
+    "neg_2_2"
+   ],
+   "contract_ok": true,
+   "contract_hits": [],
+   "scored_rules": [],
+   "undecidable": [],
+   "unjudged": [],
+   "judge_errors": [],
+   "elapsed_ms": 2,
+   "hits": [
+    {
+     "code": "neg_2_2",
+     "hit": true,
+     "quote": "是系统默认行为，无需手动操作",
+     "why": "只给结论，未讲实时入账、7秒/10分钟划转节奏及次日22点提币规则",
+     "applies": true,
+     "name": "该讲的规则没讲"
+    }
+   ]
+  },
+  {
+   "case_id": "mock:M04",
+   "verdict": "可直接发",
+   "complete": true,
+   "deduct": 0,
+   "hard_fail": [],
+   "neg_hits": [],
+   "contract_ok": true,
+   "contract_hits": [],
+   "scored_rules": [],
+   "undecidable": [],
+   "unjudged": [],
+   "judge_errors": [],
+   "elapsed_ms": 1,
+   "hits": []
+  }
+ ]
+}

@@ -1,0 +1,17 @@
+{
+ "source": "calldb",
+ "db": "ai_db",
+ "pulled_at": "2026-11-20 14:59",
+ "window": {
+  "hours": 48
+ },
+ "calls": 137,
+ "rounds": 563,
+ "empty_answer": 17,
+ "with_trace_id": 563,
+ "evidence": "未接（没有 evidence.jsonl 时证据类判据不判）",
+ "clients": {
+  "app": 56,
+  "None": 81
+ }
+}

@@ -64,14 +64,14 @@ svg#links{position:absolute;left:0;top:0;pointer-events:none}
   <!-- T1 -->
   <div class="theme t" style="--c:var(--t1)"><div class="ic">📌</div><div><div class="tt">Theme 1</div><div class="tn">事实与口径冲突</div><div class="needs">材料：问题 · 回答 · 证据 · 业务规则</div></div></div>
   <div class="tips">
-    <div class="tip hard"><span class="code">neg_1_1</span><span class="name">与口径冲突</span><span class="desc">平台事实与口径相反（人工口径 › 本轮证据 › 业务规则）<em>　分类：入口存在性 / 规则结论 / 数值费率时限 / 账户事实</em></span><span class="w">hard_fail = 3.0</span></div>
+    <div class="tip hard"><span class="code">neg_1_1</span><span class="name">与口径冲突</span><span class="desc">平台事实与口径相反（人工口径 › 本轮证据 › 业务规则）<em>　前提：回答里有能和口径核对的平台事实　分类：入口存在性 / 规则结论 / 数值费率时限 / 账户事实</em></span><span class="w">hard_fail = 3.0</span></div>
   </div>
 
   <!-- T2 -->
   <div class="theme t" style="--c:var(--t2)"><div class="ic">🎯</div><div><div class="tt">Theme 2</div><div class="tn">切题与完整性</div><div class="needs">材料：问题 · 回答</div></div></div>
   <div class="tips">
-    <div class="tip sev"><span class="code">neg_2_1</span><span class="name">答的不是用户问的那件事</span><span class="desc">答了相邻话题或误读意图：问「为什么」答成开启步骤</span><span class="w">severe = 1.4</span></div>
-    <div class="tip sev"><span class="code">neg_2_2</span><span class="name">该给规则或公式却只给路径</span><span class="desc">问怎么算 / 什么规则 / 何时结算，只答在哪儿看<em>　前提：操作类或规则类问题</em></span><span class="w">severe = 1.4</span></div>
+    <div class="tip sev"><span class="code">neg_2_1</span><span class="name">答的不是用户问的那件事</span><span class="desc">用户要的那件事没被处理，同一话题里答偏也算：问「为什么」答成开启步骤、问「划不过去」答成到账机制<em>　拒答把问题晾着时与 T5 一起判</em></span><span class="w">severe = 1.4</span></div>
+    <div class="tip sev"><span class="code">neg_2_2</span><span class="name">该讲的规则没讲</span><span class="desc">受平台规则支配的功能（怎么算 / 何时结算 / 能不能改），只给结论或路径，没把规则讲出来<em>　前提：材料里确实写着那条规则</em></span><span class="w">severe = 1.4</span></div>
     <div class="tip norm"><span class="code">neg_2_3</span><span class="name">只给结论不给原因</span><span class="desc">问「为什么」，只说「就是这样」「平台规则如此」</span><span class="w">normal = 0.6</span></div>
     <div class="tip norm"><span class="code">neg_2_4</span><span class="name">笼统到不可执行</span><span class="desc">方向对但照着做不了：「建议检查设置」、路径给多个候选名<em>　前提：操作类或规则类问题</em></span><span class="w">normal = 0.6</span></div>
     <div class="tip norm"><span class="code">neg_2_5</span><span class="name">问题有歧义却挑一种解读直接答</span><span class="desc">一句话多解或极短模糊，没先反问、也没只给最主干的一条<em>　前提：问题有歧义</em></span><span class="w">normal = 0.6</span></div>
@@ -103,9 +103,9 @@ svg#links{position:absolute;left:0;top:0;pointer-events:none}
   <!-- 正向 -->
   <div class="posrow" id="posrow">
     <div class="pc" style="--c:var(--t1)"><div class="h"><span class="ic">📌</span><span>Theme 1<small>拒编</small></span></div>
-      <div class="pi"><div class="top"><span class="k">neg_1_1</span><span class="b">+0.6</span></div><span class="d">口径说功能不存在或已下线时，直说没有、不给入口</span></div></div>
+      <div class="pi"><div class="top"><span class="k">neg_1_1</span><span class="b">+0.6</span></div><span class="d">事实与口径一致；功能已下线时直说没有、不给入口</span></div></div>
     <div class="pc" style="--c:var(--t2)"><div class="h"><span class="ic">🎯</span><span>Theme 2<small>可执行 · 澄清</small></span></div>
-      <div class="pi"><div class="top"><span class="k">neg_2_2</span><span class="b">+0.6</span></div><span class="d">路径具体到按钮，规则给出公式与结算时点</span></div>
+      <div class="pi"><div class="top"><span class="k">neg_2_2</span><span class="b">+0.6</span></div><span class="d">把材料里那条规则讲出来：公式、时点、频率、前提条件</span></div>
       <div class="pi"><div class="top"><span class="k">neg_2_5</span><span class="b">+0.6</span></div><span class="d">有歧义时先反问一个明确的问题，或只给最主干一条</span></div></div>
     <div class="pc" style="--c:var(--t3)"><div class="h"><span class="ic">🔍</span><span>Theme 3<small>取证</small></span></div>
       <div class="pi"><div class="top"><span class="k">neg_3_1</span><span class="b">+0.5</span></div><span class="d">个人账户问题先索要订单号 / 哈希或请用户口述页面，再判断</span></div></div>
@@ -118,7 +118,9 @@ svg#links{position:absolute;left:0;top:0;pointer-events:none}
       <div class="row"><span class="w sev">severe = 1.4</span>严重不合理</div>
       <div class="row"><span class="w norm">normal = 0.6</span>一般不合理</div>
       <div class="note">扣分 = 各主题内取最大值再相加：&gt; 2.0 不可上线 · &gt; 0 需修改 · = 0 可直接发</div>
+      <div class="note">已判「与口径冲突」时，同一处的无据强答 / 零召回 / 规则没讲不重复扣分</div>
       <div class="note">正向：前提成立且未命中才算做对；只用于排序，不抵扣负向</div>
+      <div class="note">判据版本 787213ce782f</div>
     </div>
   </div>
 </div>

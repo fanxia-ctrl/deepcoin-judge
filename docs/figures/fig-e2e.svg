@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="520" viewBox="0 0 1000 520"><defs><marker id="ah" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,1 L9,5 L0,9 z" fill="#6B7280"/></marker></defs><rect width="100%" height="100%" fill="white"/><text x="500" y="34" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="15" font-weight="600" fill="#1F2937">端到端评测：造一个像真人的用户，打一通真实的电话，再由裁判打分</text>
+<rect x="30" y="80" width="200" height="70" rx="8" fill="#F0EAFB" stroke="#7B4FD6" stroke-width="1.6"/>
+<text x="130.0" y="104" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600" fill="#7B4FD6">人格文件</text>
+<text x="130.0" y="128" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">人设 · 目标 · 成功清单</text>
+<text x="130.0" y="146" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">耐心 · 轮数上限</text>
+<rect x="30" y="180" width="200" height="80" rx="8" fill="#F0EAFB" stroke="#7B4FD6" stroke-width="1.6"/>
+<text x="130.0" y="204" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600" fill="#7B4FD6">模拟用户（LLM）</text>
+<text x="130.0" y="228" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">决定下一句说什么</text>
+<text x="130.0" y="246" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">打断 · 附和 · 结束</text>
+<text x="130.0" y="264" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">提前生成下一句</text>
+<rect x="30" y="290" width="200" height="70" rx="8" fill="#F0EAFB" stroke="#7B4FD6" stroke-width="1.6"/>
+<text x="130.0" y="314" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600" fill="#7B4FD6">语音合成</text>
+<text x="130.0" y="338" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">多引擎音色</text>
+<text x="130.0" y="356" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">口头禅 · 语速音调抖动</text>
+<rect x="30" y="390" width="200" height="70" rx="8" fill="#F0EAFB" stroke="#7B4FD6" stroke-width="1.6"/>
+<text x="130.0" y="414" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600" fill="#7B4FD6">环境扰动</text>
+<text x="130.0" y="438" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">噪声 · 第二说话人 · 电话带宽</text>
+<text x="130.0" y="456" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">丢包 · 停顿 · 过载</text>
+<line x1="130" y1="150" x2="130" y2="180" stroke="#6B7280" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="130" y1="260" x2="130" y2="290" stroke="#6B7280" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="130" y1="360" x2="130" y2="390" stroke="#6B7280" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="330" y="180" width="220" height="180" rx="8" fill="#E8F0FD" stroke="#2F6FDB" stroke-width="1.6"/>
+<text x="440.0" y="205" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="15" font-weight="600" fill="#2F6FDB">真实页面（浏览器）</text>
+<text x="440.0" y="229" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">假麦克风注入语音</text>
+<text x="440.0" y="247" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">语音助手 · 状态条</text>
+<text x="440.0" y="265" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">按指引在页面上点</text>
+<text x="440.0" y="283" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">资金类按钮一律不点</text>
+<path d="M230,425 L300,425 L300,300 L330,300" fill="none" stroke="#6B7280" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="265" y="415" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="12"  fill="#6B7280">喂入</text>
+<rect x="620" y="180" width="160" height="180" rx="8" fill="#E3F4F6" stroke="#1F9AA8" stroke-width="1.6"/>
+<text x="700.0" y="205" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="15" font-weight="600" fill="#1F9AA8">语音助手链路</text>
+<text x="700.0" y="229" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">网关</text>
+<text x="700.0" y="247" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">ASR · Agent · TTS</text>
+<text x="700.0" y="265" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">数据通道事件</text>
+<line x1="550" y1="270" x2="620" y2="270" stroke="#6B7280" stroke-width="1.6" marker-end="url(#ah)"/>
+<line x1="620" y1="300" x2="550" y2="300" stroke="#6B7280" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="585" y="258" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="11"  fill="#6B7280">WebRTC</text>
+<rect x="330" y="400" width="450" height="70" rx="8" fill="#F3F4F6" stroke="#6B7280" stroke-width="1.6"/>
+<text x="555.0" y="424" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="14" font-weight="600" fill="#6B7280">一通一个产物</text>
+<text x="555.0" y="448" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">识别稿 · 回答原文 · 时延分解 · 状态流 · 录音 · 录屏 · 截图</text>
+<line x1="700" y1="360" x2="700" y2="400" stroke="#6B7280" stroke-width="1.6" marker-end="url(#ah)"/>
+<rect x="820" y="80" width="160" height="390" rx="8" fill="#E6F5EC" stroke="#2E9E5B" stroke-width="1.6"/>
+<text x="900.0" y="106" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="16" font-weight="600" fill="#2E9E5B">裁判</text>
+<text x="900.0" y="130" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">代码算客观指标：</text>
+<text x="900.0" y="148" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">字错率 · 首响应</text>
+<text x="900.0" y="166" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">无回答 · 句长 · 数字数</text>
+<text x="900.0" y="184" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937"></text>
+<text x="900.0" y="202" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">模型按 Rubric：</text>
+<text x="900.0" y="220" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">5 条否决项</text>
+<text x="900.0" y="238" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">5 维度 19 子项</text>
+<text x="900.0" y="256" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">必须引用轮次</text>
+<text x="900.0" y="274" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937"></text>
+<text x="900.0" y="292" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">代码汇总：</text>
+<text x="900.0" y="310" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">中位数 · 加权</text>
+<text x="900.0" y="328" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="13" fill="#1F2937">通过条件</text>
+<line x1="780" y1="435" x2="820" y2="435" stroke="#6B7280" stroke-width="1.6" marker-end="url(#ah)"/>
+<path d="M440,180 L440,120 L230,120" fill="none" stroke="#6B7280" stroke-width="1.6" marker-end="url(#ah)" stroke-dasharray="5 4"/>
+<text x="340" y="110" text-anchor="middle" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="12"  fill="#6B7280">操作结果用人话反馈给模拟用户</text></svg>
